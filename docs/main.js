@@ -1,7 +1,7 @@
-import {appearance} from './appearance.js'
-import {initLobby,send,goHome} from './lobby.js'
-import {Battle,champions,kits,spells,shop,clamp,dist} from './arena.js'
-import {Display,ready} from './view.js'
+import {appearance} from './appearance.js?v=2.1.1'
+import {initLobby,send,goHome} from './lobby.js?v=2.1.1'
+import {Battle,champions,kits,spells,shop,clamp,dist} from './arena.js?v=2.1.1'
+import {Display,ready} from './view.js?v=2.1.1'
 const $=id=>document.getElementById(id),time=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>('0'+n).slice(-2)).join(':')
 const keys=['Q','W','E','R','B','F'],pressed=new Set(),modal=$('modal'),panel=$('content')
 let g=new Battle(),v=new Display($('game'),$('map')),started=false,menu='',stamp=0,acc=0,noticeUntil=0,aim=null,held=null,pad=null

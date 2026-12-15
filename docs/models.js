@@ -1,6 +1,6 @@
 // Three.js scene graph and a small orthographic software renderer.
 // The camera pitch is fixed. Reuse the depth-tested poses across identical units.
-import {face} from './faces.js'
+import {face} from './faces.js?v=2.1.1'
 import * as T from './vendor/three.module.min.js'
 export const pitch=.79, lift=Math.sqrt(1-pitch*pitch)
 const camera=new T.OrthographicCamera(-1,1,1,-1,.1,40)

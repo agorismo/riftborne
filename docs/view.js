@@ -1,5 +1,5 @@
-import {renderModel,pitch,lift} from './models.js'
-import {clamp,dist} from './arena.js'
+import {renderModel,pitch,lift} from './models.js?v=2.1.1'
+import {clamp,dist} from './arena.js?v=2.1.1'
 const tau=Math.PI*2,cos=Math.cos,sin=Math.sin,team=['#4bdcff','#ff4b59'],hp=['#2ec9ff','#ff4351'],gold='#ffe08f'
 const initialGarden=new Image();let garden=initialGarden;garden.src='./art/garden.webp'
 export const ready=garden.decode()

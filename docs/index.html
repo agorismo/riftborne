@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#071623">
 <title>Riftborne Online · Arena 3v3</title>
-<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./lobby.css">
+<link rel="stylesheet" href="./style.css?v=2.1.1"><link rel="stylesheet" href="./lobby.css?v=2.1.1">
 <link rel="preload" as="image" href="./art/astral.webp">
 <link rel="preload" as="image" href="./art/garden.webp">
 <link rel="preload" as="image" href="./art/atlas.webp">
@@ -118,5 +118,20 @@
 <h1 id="caption"></h1><div id="content"></div>
 </section></div>
 <div id="loading"><svg><use href="#crest"/></svg>Riftborne</div>
-<script type="module" src="./main.js"></script>
+<script type="module">
+const load=document.getElementById('loading')
+const warn=()=>{
+ if(load.hidden||load.querySelector('button'))return
+ const status=document.createElement('div')
+ status.style.cssText='font:600 15px Inter,sans-serif;letter-spacing:normal;text-align:center;max-width:315px'
+ status.textContent='O carregamento da arena está demorando.'
+ const retry=document.createElement('button')
+ retry.className='btn'
+ retry.textContent='Tentar novamente'
+ retry.onclick=()=>location.reload()
+ status.append(retry);load.append(status)
+}
+const timer=setTimeout(warn,16000)
+import('./main.js?v=2.1.1').catch(()=>{warn()}).finally(()=>clearTimeout(timer))
+</script>
 </body></html>

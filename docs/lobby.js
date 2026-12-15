@@ -1,5 +1,5 @@
-import {champions,kits,restore,execute,clamp} from './arena.js'
-import {renderModel} from './models.js'
+import {champions,kits,restore,execute,clamp} from './arena.js?v=2.1.1'
+import {renderModel} from './models.js?v=2.1.1'
 const el=id=>document.getElementById(id),body=el('lobbyBody'),overlay=el('overlay'),heroPrefs='rb:hero',stored='rb:room'
 const home=el('home'),error=el('error')
 const root=new URL('.',location.href)
