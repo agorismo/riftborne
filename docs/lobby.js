@@ -1,4 +1,4 @@
-import {champions,restore,execute,clamp} from './arena.js'
+import {champions,kits,restore,execute,clamp} from './arena.js'
 import {renderModel} from './models.js'
 const el=id=>document.getElementById(id),body=el('lobbyBody'),overlay=el('overlay'),heroPrefs='rb:hero',stored='rb:room'
 const home=el('home'),error=el('error')
@@ -7,7 +7,7 @@ const live='https://riftborne-arena.workspace-527307.chatgpt.site/'
 const pages=location.hostname.endsWith('.github.io')
 
 let hero=clamp(Number(localStorage.getItem(heroPrefs))||0,0,3),profile={},mode='',room=null,lock=false,timeout=0,generation=0,handlers={},afterAuth=null
-let sequence=0,seen=0,out=[],move={x:0,z:0},net=false,sessionCode='',remoteTime=0,lastSent=0
+let sequence=0,seen=0,out=[],net=false,sessionCode='',inputTimer=0
 const icon=i=>'<span class="art a'+i+'"></span>'
 const codeOK=x=>/^[A-Z2-9]{6}$/.test(x)
 const heroLabel=h=>champions[h].name+' · '+champions[h].role
@@ -69,26 +69,64 @@ function choose(i){
  el('chosen').textContent=champions[hero].name;el('role').textContent=champions[hero].role
 }
 function idHero(i){return Number.isInteger(i)&&champions[i]?i:0}
+let inspectFace=true
 function roster(){
- show('heroes','Heróis')
+ show('heroes','Heróis',true)
  const c=champions[hero]
- body.innerHTML='<div class="heroPreview"><canvas width="350" height="315" aria-label="Modelo 3D de '+c.name+'"></canvas></div><div class="heroRow"></div><b>'+heroLabel(hero)+'</b><p>'+c.style+'</p><div class="attributes"><strong>'+c.hp+' PV</strong><span>Ataque '+c.atk+'</span><span>Alcance '+c.range.toFixed(1)+'</span></div>'
+ body.innerHTML='<div class="heroPreview"><canvas width="700" height="630" aria-label="Modelo 3D de '+c.name+'"></canvas><button class="zoom" type="button"></button></div><div class="heroRow"></div><b>'+heroLabel(hero)+'</b><p>'+c.style+'</p><div class="attributes"><strong>'+c.hp+' PV</strong><span>Ataque '+c.atk+'</span><span>Alcance '+c.range.toFixed(1)+'</span></div>'
+ const skills=document.createElement('div')
+ skills.className='kit';skills.dataset.hero=hero
+ const strip=document.createElement('div'),detail=document.createElement('aside')
+ skills.append(strip,detail);body.append(skills)
+ const skill=(i)=>{
+  const [name,desc,cd,mana]=kits[hero][i]
+  strip.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))
+  detail.innerHTML='<b>'+name+'</b><small>'+cd+' s · '+mana+' mana</small><div>'+desc+'</div>'
+ }
+ for(let i=0;i<4;i++){
+  let b=document.createElement('button')
+  b.setAttribute('aria-label','QWER'[i]+' · '+kits[hero][i][0])
+  b.innerHTML=icon(i+4)+'<span>'+'QWER'[i]+'</span>'
+  b.onclick=b.onfocus=()=>skill(i);strip.append(b)
+ }
+ skill(0)
  picks(body.querySelector('.heroRow'),roster)
  const canvas=body.querySelector('canvas'),ctx=canvas.getContext('2d')
- let spin=0,touch=null
- canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);touch=e.clientX}
- canvas.onpointermove=e=>{if(touch!==null){spin+=(e.clientX-touch)*.028;touch=e.clientX}}
+ let spin=.08,touch=null,auto=true,last=''
+ ctx.scale(2,2)
+ let swap=body.querySelector('.zoom')
+ const toggle=()=>{
+  swap.textContent=inspectFace?'Corpo inteiro':'Ver rosto'
+  canvas.setAttribute('aria-label',(inspectFace?'Rosto de ':'Modelo de ')+c.name+'. Arraste para girar.')
+ }
+ swap.onclick=()=>{inspectFace=!inspectFace;toggle();last=''}
+ toggle()
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);touch=e.clientX;auto=false}
+ canvas.onpointermove=e=>{if(touch!==null){spin+=(e.clientX-touch)*.016;touch=e.clientX;auto=false}}
  canvas.onlostpointercapture=()=>touch=null
  const draw=ms=>{
   if(!canvas.isConnected)return
+  const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
+  const yaw=spin+(!reduced&&auto?Math.sin(ms*.00056)*(inspectFace?.32:.85):0)
+  const blink=inspectFace&&!reduced&&ms%4680<118
+  const key=Math.round(yaw*90/Math.PI)+'-'+blink
+  if(key===last){requestAnimationFrame(draw);return}
+  last=key
   ctx.clearRect(0,0,350,315)
-  let {image,size,origin}=renderModel(c.model,0,spin+Math.sin(ms*.00056)*.85,0,0,true)
+  let {image,size,origin}=renderModel(c.model,0,yaw,0,0,inspectFace?'face':true,blink)
+  if(inspectFace){
+   ctx.drawImage(image,0,-10,350,350)
+   const shadow=ctx.createLinearGradient(0,241,0,315)
+   shadow.addColorStop(0,'#08173000');shadow.addColorStop(1,'#0b1b30')
+   ctx.fillStyle=shadow;ctx.fillRect(0,240,350,75)
+   requestAnimationFrame(draw);return
+  }
   const gl=ctx.createRadialGradient(175,272,1,175,272,125)
   gl.addColorStop(0,'#09101f');gl.addColorStop(.67,'#2d7a95');gl.addColorStop(1,'#0b1d29')
   ctx.beginPath();ctx.ellipse(175,272,119,28,0,0,Math.PI*2);ctx.fillStyle=gl;ctx.fill()
   ctx.lineWidth=2;ctx.strokeStyle='#f3d58e';ctx.stroke()
   ctx.beginPath();ctx.ellipse(175,272,104,23,0,0,Math.PI*2);ctx.strokeStyle='#6ccfeb';ctx.stroke()
-  let w=size*91;ctx.drawImage(image,175-w/2,266-origin*91+2*Math.sin(ms*.004),w,w)
+  let w=size*88;ctx.drawImage(image,175-w/2,267-origin*88+2*Math.sin(ms*.004),w,w)
   requestAnimationFrame(draw)
  }
  requestAnimationFrame(draw)
@@ -217,7 +255,7 @@ function poll(gen){
  },1050)
 }
 function launch(r){
- clearTimeout(timeout);net=true;room=r;sessionCode=r.code;lastDir={x:0,z:0};sequence=Math.max(r.ack||0,0);seen=0;out=[];move={x:0,z:0};lastSent=0;remoteTime=0
+ clearTimeout(timeout);net=true;room=r;sessionCode=r.code;lastDir={x:0,z:0};sequence=Math.max(r.ack||0,0);seen=0;out=[];clearTimeout(inputTimer)
  show('loading','Entrando na arena')
  sync(generation)
 }
@@ -267,6 +305,14 @@ async function sync(gen){
   if(net)schedule(immediate?14:gap)
  }
 }
+// If a snapshot is already in flight, deliver the controls without waiting
+// for its response. The next sync retransmits until the simulation confirms them.
+function sendAhead(gen){
+ if(!net||gen!==generation||!syncPending||!out.length||out[0].seq)return
+ const seq=++sequence,batch=out.slice(0,10)
+ for(const item of batch)item.seq=seq
+ call('input',{code:sessionCode,seq,commands:batch.map(c=>c.cmd)}).catch(()=>{})
+}
 export function send(cmd){
  if(!net)return
  if(cmd[0]==='dir'){
@@ -276,6 +322,10 @@ export function send(cmd){
   if(out.at(-1)?.cmd[0]==='dir'&&!out.at(-1)?.seq)out.pop()
  }
  if(out.length<36)out.push({cmd})
+ if(syncPending&&!out[0].seq){
+  const gen=generation
+  clearTimeout(inputTimer);inputTimer=setTimeout(()=>sendAhead(gen),12)
+ }
  schedule(8)
 }
 export function goHome(){

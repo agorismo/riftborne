@@ -1,5 +1,6 @@
 // Three.js scene graph and a small orthographic software renderer.
 // The camera pitch is fixed. Reuse the depth-tested poses across identical units.
+import {face} from './faces.js'
 import * as T from './vendor/three.module.min.js'
 export const pitch=.79, lift=Math.sqrt(1-pitch*pitch)
 const camera=new T.OrthographicCamera(-1,1,1,-1,.1,40)
@@ -87,7 +88,7 @@ function crystal(team){
  }
  return g
 }
-function actor(kind,team){
+function actor(kind,team,close){
  let root=new T.Group(),g=group(root),m=kind>=6,heavy=kind===1||kind===5,witch=kind===2||kind===4,fire=kind===3,me=kind===0
  let {cloth,shade,bright,gem:magic,glow}=palette(team)
  if(witch){shade=team?0x500a42:0x281368;cloth=team?0xba1862:0x7125c8;bright=team?0xff427b:0xbb5dff;magic=bright|0x2000000}
@@ -160,46 +161,49 @@ function actor(kind,team){
   }
   gem(g,gold,0,.986,.312,.146,.112,.078)
   gem(g,magic,0,.99,.372,.077,.077,.032)
-  let head=group(g,0,1.825,.035)
-  ball(head,heavy||witch?night:skin,0,0,.052,.319,.345,.307)
-  for(let i of [-1,1]){
-   ball(head,heavy||witch?glow:night,.125*i,.033,.325,.058,.041,.035)
-   if(!heavy&&!witch){
-    ball(head,fire?0x2ffa120:0x236bfff,.121*i,.032,.355,.03,.025,.01)
-    ball(head,0x2ffffff,.111*i,.046,.362,.01)
-    rod(head,fire?0x611629:0x443658,[i*.071,.094,.357],[i*.189,.124,.295],.013,.023)
-    gem(head,gold,i*.303,-.13,.13,.041,.11,.041)
+  let head=group(g,0,1.922,.035)
+  root.userData.head=head
+  face(head,kind,close,{group,part,gem,rod,ball,light,gold,magic})
+  cyl(g,head.userData.skin,0,1.57,.007,.178,.14,.244)
+  if(close){
+   for(let i of [1,-1]){
+    const a=group(g,i*.24,1.46,.04)
+    a.rotation.z=-i*.513
+    for(let j=0;j<4;j++){
+     const y=.031*j
+     rod(a,j%2?gold:shade,[0,y,.018],[i*.106,y+.124,.176],.087,.049)
+     rod(a,j%2?gold:shade,[i*.106,y+.124,.176],[-i*.099,y+.032,.32],.05,.045)
+     rod(a,j%2?gold:shade,[-i*.099,y+.032,.32],[-i*.202,y-.097,.394],.045,.036)
+    }
    }
-  }
-  if(!heavy&&!witch){
-   gem(head,skin,0,-.025,.35,.031,.045,.031)
-   rod(head,0x932f49,[-.058,-.123,.335],[.057,-.119,.335],.011,.01)
+   gem(g,light,0,1.488,.435,.084,.133,.051)
+   gem(g,magic,0,1.486,.482,.052,.082,.03)
   }
   if(heavy){
-   ball(head,armor,0,.06,-.056,.401,.415,.36)
-   cyl(head,light,0,.169,0,.414,.412,.095)
-   gem(head,gold,0,.073,.357,.106,.331,.081)
+   ball(head,armor,0,.12,-.092,.401,.427,.36)
+   cyl(head,light,0,.244,-.052,.414,.412,.095)
+   gem(head,gold,0,.309,.357,.089,.177,.067)
    for(let i of [-1,1]){
-    gem(head,gold,i*.298,-.086,.146,.138,.327,.166)
-    gem(head,light,i*.276,-.1,.244,.067,.253,.108)
+    gem(head,gold,i*.345,-.031,.133,.093,.327,.14)
+    gem(head,light,i*.335,-.061,.228,.059,.261,.093)
     for(let j=0;j<3;j++)rod(head,j%2?gold:light,[i*.329,.05-j*.052,-.048],[i*(.568+j*.046),.415-j*.11,-.39],.084,.006)
     rod(head,light,[i*.34,.08,0],[i*.635,.63,-.212],.124,.01)
    }
    rod(head,cloth,[0,.357,.12],[0,.465,-.64],.195,.12)
-   gem(head,magic,0,.25,.387,.093,.181,.06)
+   gem(head,magic,0,.329,.387,.071,.127,.056)
   }else if(witch){
-   ball(head,cloth,0,.044,-.089,.436,.43,.42)
+   ball(head,cloth,0,.134,-.125,.436,.43,.42)
    rod(head,cloth,[0,.19,-.08],[0,.424,-.623],.34,.011)
-   gem(head,magic,0,.276,.265,.11,.22,.088)
+   gem(head,magic,0,.305,.333,.097,.156,.071)
    for(let i of [-1,1]){
     rod(head,shade,[i*.31,.094,.167],[i*.347,-.486,.135],.11,.021)
     rod(head,bright,[i*.318,.094,.227],[i*.393,-.419,.177],.065,.004)
     rod(head,gold,[i*.298,.126,.151],[i*.497,.331,-.176],.048,.005)
    }
-   for(let i of [-1,1])rod(head,gold,[0,.252,.3],[i*.378,.04,.142],.042,.059)
+   for(let i of [-1,1])rod(head,gold,[0,.30,.351],[i*.378,.158,.194],.042,.059)
   }else{
    let hair=me?0xfcfaff:0xdd1917
-   ball(head,hair,0,.122,-.1,.397,.419,.41)
+   ball(head,hair,0,.142,-.125,.397,.419,.41)
    for(let j=-3;j<=3;j++){
     let x=j*.091,h=me?([0xc1d5ff,0xf8faff,0xe2edff][(j+3)%3]):j%2?0xff4b10:0xae1021
     if(fire)rod(head,h,[x,.267,-.17],[x*1.82,.89-Math.abs(j)*.123,-.48],.163,.022,7)
@@ -209,15 +213,15 @@ function actor(kind,team){
      rod(head,h,mid,[x*1.84+.11*Math.sin(j),-.94+Math.abs(j)*.11,-.976+.032*Math.abs(j)],.127,.004)
      rod(head,0xfffaff,[x*.97,.315,-.223],[x*1.44,-.298,-.636+.05*Math.abs(j)],.056,.008)
     }
-    rod(head,h,[x,.324,.064],[x*1.28-.06,.18-.07*Math.abs(j),.403-.042*Math.abs(j)],.126,.016,6)
+    rod(head,h,[x,.324,.064],[x*1.49-.058,.238-.044*Math.abs(j),.34-.027*Math.abs(j)],.126,.016,6)
    }
    for(let i of [-1,1]){
     rod(head,hair,[i*.298,.137,.06],[i*.452,-.63,-.07],.108,.014)
     rod(head,accent,[i*.094,.206,.37],[i*.423,.45,-.054],.037,.073)
     rod(head,fire?dark:light,[i*.33,.259,.071],[i*.567,.671,-.195],.095,.006)
    }
-   gem(head,accent,0,.226,.387,.11,.202,.07)
-   gem(head,magic,0,.23,.444,.077,.13,.035)
+   gem(head,accent,0,.296,.357,.12,.185,.07)
+   gem(head,magic,0,.292,.409,.072,.13,.035)
   }
   for(let i of [-1,1]){
    let a=group(g,i*(heavy?.52:.397),1.366,.04);arms.push(a)
@@ -237,6 +241,7 @@ function actor(kind,team){
    ball(a,night,i*.189,-.257,.454,.144)
    rod(a,gold,[i*.175,-.263,.323],[i*.182,-.26,.372],.144,.148)
    for(let j=-1;j<=1;j++)ball(a,armor,i*.258,-.25+.062*j,.506,.057,.048,.078)
+   if(close)continue
    if(i===-1&&heavy){
     let shield=group(a,-.144,-.12,.546)
     ball(shield,accent,0,0,0,.456,.58,.154)
@@ -271,12 +276,14 @@ function actor(kind,team){
 }
 const mv=new T.Matrix4(),cache=new Map(),models=new Map()
 const surf=document.createElement('canvas'),buf=surf.getContext('2d')
-let Z=new Float32Array(1024*1024),pt=new Float32Array(8192)
-function triangle(p,q,r,color,N,pixels){
+let Z=new Float32Array(1024*1024),pt=new Float32Array(36000),colors=new Float32Array(36000)
+function triangle(p,q,r,color,N,pixels,smooth){
  let ax=pt[p],ay=pt[p+1],bx=pt[q],by=pt[q+1],cx=pt[r],cy=pt[r+1]
  let ux=bx-ax,uy=by-ay,vx=cx-ax,vy=cy-ay,D=ux*vy-uy*vx
  if(D>=-.06)return
  let az=pt[p+2],uz=pt[q+2]-az,vz=pt[r+2]-az
+ let packed=0
+ if(!smooth){
  let nx=uz*vy-uy*vz,ny=ux*vz-uz*vx,nz=-D
  let inv=1/Math.sqrt(nx*nx+ny*ny+nz*nz);nx*=inv;ny*=-inv;nz*=inv
  let light= lamp.position.x*nx+(lamp.position.y*lift-lamp.position.z*pitch)*ny+(lamp.position.y*pitch+lamp.position.z*lift)*nz
@@ -285,8 +292,10 @@ function triangle(p,q,r,color,N,pixels){
  let spec=k===1?Math.pow(h,27)*113:k===2?Math.pow(h,6)*104:Math.pow(h,16)*38
  if(k===2)lit=.82+light*.36
  let rim=Math.pow(1-nz,3)*(.4+Math.max(0,ny))*(k?105:52)
+ if(N===624){lit*=.89;spec*=.65;rim*=.73}
  let c=color.rgb,R=Math.min(255,((c>>16)*lit+spec+rim)|0),G=Math.min(255,(((c>>8)&255)*lit+spec*.94+rim+4)|0),B=Math.min(255,((c&255)*(.94*lit+.09)+spec*.91+rim+8)|0)
- let packed=(0xff000000|(B<<16)|(G<<8)|R)>>>0
+ packed=(0xff000000|(B<<16)|(G<<8)|R)>>>0
+ }
  let x0=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),x1=Math.min(N-1,Math.floor(Math.max(ax,bx,cx)))
  let y0=Math.max(0,Math.ceil(Math.min(ay,by,cy))),y1=Math.min(N-1,Math.floor(Math.max(ay,by,cy)))
  for(let y=y0;y<=y1;y++){
@@ -294,7 +303,16 @@ function triangle(p,q,r,color,N,pixels){
   for(let x=x0;x<=x1;x++,j++,a+=vy,b-=uy){
    if(a>.0001||b>.0001||a+b<D-.0001)continue
    let z=az+(a*uz+b*vz)/D
-   if(z>Z[j]){Z[j]=z;pixels[j]=packed}
+   if(z>Z[j]){
+    if(smooth){
+     const u=a/D,v=b/D,w=1-u-v
+     const R=colors[p]*w+colors[q]*u+colors[r]*v
+     const G=colors[p+1]*w+colors[q+1]*u+colors[r+1]*v
+     const B=colors[p+2]*w+colors[q+2]*u+colors[r+2]*v
+     packed=(0xff000000|(B<<16)|(G<<8)|R)>>>0
+    }
+    Z[j]=z;pixels[j]=packed
+   }
   }
  }
 }
@@ -305,7 +323,7 @@ function paint(root,size,N,origin,view=camera){
  const pic=buf.createImageData(N,N),pixels=new Uint32Array(pic.data.buffer)
  Z.fill(-1e6,0,N*N)
  root.updateMatrixWorld()
- root.traverse(o=>{
+ root.traverseVisible(o=>{
   if(!o.isMesh)return
   mv.multiplyMatrices(view.matrixWorldInverse,o.matrixWorld)
   let e=mv.elements,attr=o.geometry.attributes.position.array,idx=o.geometry.index?.array
@@ -315,15 +333,35 @@ function paint(root,size,N,origin,view=camera){
    pt[i+1]=origin*scale-(e[1]*x+e[5]*y+e[9]*z+e[13])*scale
    pt[i+2]=(e[2]*x+e[6]*y+e[10]*z+e[14])*scale
   }
+  const tint=o.geometry.attributes.tint?.array
+  if(tint){
+   const normal=o.geometry.attributes.normal?.array
+   for(let i=0;i<attr.length;i+=3){
+    let l=1,rim=0,spec=0
+    if(normal){
+     const x=normal[i],y=normal[i+1],z=normal[i+2]
+     const nx=e[0]*x+e[4]*y+e[8]*z,ny=e[1]*x+e[5]*y+e[9]*z,nz=e[2]*x+e[6]*y+e[10]*z
+     const inv=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1)
+     const key=(-.47*nx+.55*ny+.69*nz)*inv
+     const fill=(.91*nx+.2*ny+.12*nz)*inv
+     l=.635+.397*key+.091*Math.max(0,fill)
+     rim=87*Math.pow(Math.max(0,1-Math.abs(nz)*inv),3)*Math.max(0,.39+fill)
+     spec=20*Math.pow(Math.max(0,(-.235*nx+.345*ny+.91*nz)*inv),17)
+    }
+    colors[i]=Math.min(255,tint[i]*l+rim*.62+spec+3)
+    colors[i+1]=Math.min(255,tint[i+1]*l+rim*.85+spec)
+    colors[i+2]=Math.min(255,tint[i+2]*(.84*l+.16)+rim+spec)
+   }
+  }
   let color=o.material.userData
-  if(idx)for(let i=0;i<idx.length;i+=3)triangle(idx[i]*3,idx[i+1]*3,idx[i+2]*3,color,N,pixels)
-  else for(let i=0;i<attr.length;i+=9)triangle(i,i+3,i+6,color,N,pixels)
+  if(idx)for(let i=0;i<idx.length;i+=3)triangle(idx[i]*3,idx[i+1]*3,idx[i+2]*3,color,N,pixels,tint)
+  else for(let i=0;i<attr.length;i+=9)triangle(i,i+3,i+6,color,N,pixels,tint)
  })
  // Contact lines between overlapping parts and a narrow silhouette.
  const outline=0xdf261321
  for(let j=N+1;j<N*N-N-1;j++){
   let depth=Z[j],near=Math.max(Z[j-1],Z[j+1],Z[j-N],Z[j+N])
-  if(near-depth>scale*.23){
+  if(near-depth>scale*.23&&(!pixels[j]||size>1.8)){
    if(pixels[j]){let c=pixels[j];pixels[j]=(c&0xff000000)|((c&0xfefefe)>>>1)|0x170b0b}
    else pixels[j]=outline
   }
@@ -332,27 +370,36 @@ function paint(root,size,N,origin,view=camera){
  image.getContext('2d').putImageData(pic,0,0)
  return {image,size,origin}
 }
-export function renderModel(kind,team,angle=0,stride=0,swing=0,preview=false){
+const faceCamera=camera.clone()
+faceCamera.position.set(0,.45,10);faceCamera.lookAt(0,0,0);faceCamera.updateMatrixWorld()
+const portraits=new Map()
+export function renderModel(kind,team,angle=0,stride=0,swing=0,preview=false,blink=false){
+ const close=preview==='face',frames=preview?portraits:cache
  const small=kind===6||kind===7,building=kind===8||kind===9,stone=kind===10
- let steps=preview?80:building?1:small?12:24
+ let steps=close?180:preview?100:building?1:small?12:24
  let a=((Math.round(angle*steps/(Math.PI*2))%steps)+steps)%steps
  let walk=Math.round(stride*(small?1:2)),strike=Math.round(Math.sin(swing/.32*Math.PI)*(small?1:3))
  if(strike)walk=0
- let key=[kind,team,a,walk,strike,preview].join('.')
- if(cache.has(key))return cache.get(key)
- let id=kind+'-'+team
- if(!models.has(id))models.set(id,building?fortress(team,kind===9):stone?crystal(team):actor(kind,team))
+ let key=[kind,team,a,walk,strike,preview,blink].join('.')
+ if(frames.has(key))return frames.get(key)
+ let id=kind+'-'+team+'-'+close
+ if(!models.has(id))models.set(id,building?fortress(team,kind===9):stone?crystal(team):actor(kind,team,close))
  let root=models.get(id);root.rotation.y=a*Math.PI*2/steps
  if(!building&&!stone){
   let {legs,arms,g,cape}=root.userData,phase=walk/(small?1:2),hit=strike/(small?1:3)
   legs[0].rotation.x=phase*.61;legs[1].rotation.x=-phase*.61
   arms[0].rotation.x=-phase*.36-hit*.4;arms[1].rotation.x=.32*phase+hit*.94
   g.rotation.x=Math.abs(phase)*.08+hit*.18;g.rotation.y=-hit*.38
+  if(root.userData.head){
+   const head=root.userData.head
+   head.rotation.x=preview?-.036:-.20
+   head.userData.eyes.visible=!blink
+   head.userData.shut.visible=blink
+  }
   if(cape)cape.rotation.x=Math.abs(phase)*.19+hit*.24
  }
- let res=preview?paint(root,4.25,536,3.02,portraitCamera):building?paint(root,4.9,428,3.15):stone?paint(root,2.4,162,1.2):small?paint(root,2.25,130,1.52):paint(root,4.25,kind===0?344:286,2.8)
- if(preview&&cache.size>=72)cache.delete(cache.keys().next().value)
- if(cache.size>=156)cache.delete(cache.keys().next().value)
- cache.set(key,res)
+ let res=close?paint(root,1.36,624,2.574,faceCamera):preview?paint(root,4.25,536,3.02,portraitCamera):building?paint(root,4.9,428,3.15):stone?paint(root,2.4,162,1.2):small?paint(root,2.25,130,1.52):paint(root,4.25,kind===0?344:286,2.8)
+ if(frames.size>=(preview?23:125))frames.delete(frames.keys().next().value)
+ frames.set(key,res)
  return res
 }

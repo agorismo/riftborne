@@ -26,7 +26,14 @@ Se a internet cair, o jogo tenta reconectar. Depois de oito segundos sem respost
 | Retorno e poção | B e F | Toque nos respectivos ícones |
 | Loja, placar e menu | P, Tab e Esc | Use os botões na tela |
 
-Os ataques básicos são automáticos. A partida online continua com o menu aberto. Os quatro heróis compartilham as habilidades, com valores diferentes de vida, dano, velocidade, alcance e potência das habilidades. Arraste o modelo na aba **Heróis** para girá-lo.
+Os ataques básicos são automáticos. A partida online continua com o menu aberto. Na aba **Heróis**, arraste o rosto para girar a câmera, alterne para **Corpo inteiro** e toque nos ícones Q, W, E e R para consultar cada habilidade, o custo em mana e a recarga.
+
+| Herói | Estilo de jogo |
+| --- | --- |
+| Astra | Mantenha distância, reduza a velocidade dos inimigos com Q e atordoe grupos com R. |
+| Bastion | Use W perto dos aliados para protegê-los e interrompa um avanço com E. |
+| Nix | Combine o leque de disparos com a velocidade de ataque do W. Salte com E para deixar uma armadilha. |
+| Kael | Ative W e acerte vários inimigos com Q para se curar. Guarde R para adversários com menos de 40% de vida. |
 
 ## Executar no computador
 
@@ -41,10 +48,10 @@ Abra [localhost na porta 5173](http://localhost:5173). Para simular dois jogador
 
 ## Publicação e arquitetura
 
-O GitHub Pages publica a pasta `docs` na branch `main`. O menu, os modelos e o treino funcionam diretamente no Pages. As opções online abrem o servidor HTTPS do Riftborne com a seleção de herói e a ação escolhida. O formulário de conta e as sessões ficam no domínio do servidor. O link de convite vai direto para esse domínio. Para trocar o servidor, ajuste `live` em `docs/lobby.js`.
+O GitHub Pages serve a branch `main`. A entrada na raiz encaminha para a pasta `docs`, que também funciona sozinha como diretório de publicação. O menu, os modelos e o treino funcionam diretamente no Pages. As opções online abrem o servidor HTTPS do Riftborne com a seleção de herói e a ação escolhida. O formulário de conta e as sessões ficam no domínio do servidor. O link de convite vai direto para esse domínio. Para trocar o servidor, ajuste `live` em `docs/lobby.js`.
 
 - `docs/` contém o jogo, a interface, as artes, as fontes e as bibliotecas locais. As malhas 3D são montadas com Three.js e renderizadas com câmera ortográfica, rasterização em software e composição em Canvas 2D.
-- `server/api.js` controla partidas, filas, sessões e resultados. A simulação avança em passos de 1/30 s durante a sincronização por HTTP. Há previsão local e correção de posição. As salas inativas expiram após 30 minutos.
+- `server/api.js` controla partidas, filas, sessões e resultados. O cliente antecipa comandos durante a espera pelo próximo quadro do servidor. A simulação avança em passos de 1/30 s durante a sincronização por HTTP. Há previsão local e correção de posição. As salas inativas expiram após 30 minutos.
 - `drizzle/0001_multiplayer.sql` cria as tabelas para SQLite ou D1. O ambiente de produção precisa de um banco D1 vinculado como `DB`.
 - `npm run build` gera um Worker com os arquivos de jogo incorporados em `dist/server/index.js`. A publicação do servidor e as migrações são independentes do Pages.
 - `tests/` cobre regras de combate, simulação completa, contas, fila e partidas simultâneas. Os testes de rede usam SQLite em memória.

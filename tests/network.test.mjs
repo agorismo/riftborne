@@ -89,3 +89,23 @@ test('buscas simultâneas entram na mesma partida e iniciam sozinhas',async()=>{
   assert.equal((await users[0]('sync',{code})).members.length,6)
  }finally{Date.now=orig;db.close()}
 })
+test('envio antecipado é idempotente e limitado a participantes da sala',async()=>{
+ const db=database(),a=client(db),b=client(db),other=client(db)
+ let now=Date.now(),orig=Date.now
+ try{
+  Date.now=()=>now
+  await a('guest');await b('guest');await other('guest')
+  let {code}=await a('create')
+  await b('join',{code});await a('start',{code});now+=3200
+  let data={code,seq:1,commands:[['buy',3]]}
+  await other('input',data)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM rb_inputs').first().n,0)
+  await a('input',data);await a('input',data)
+  await b('sync',{code})
+  let x=await a('sync',data)
+  assert.equal(x.ack,1)
+  assert.equal(x.board.units[0].pilot.bought[3],3)
+  await a('leave',{code});await a('input',{...data,seq:2})
+  assert.equal(db.prepare('SELECT count(*) AS n FROM rb_inputs').first().n,0)
+ }finally{Date.now=orig;db.close()}
+})

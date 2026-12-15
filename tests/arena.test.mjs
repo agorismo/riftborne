@@ -67,3 +67,21 @@ test('fal com chave ausente, erro de autenticação, conteúdo rejeitado ou resp
   await assert.rejects(()=>generate('arena','','test',async()=>({ok:true,json:async()=>data})))
  }
 })
+test('Bastion protege aliados e Nix abre o leque de três disparos',()=>{
+ const g=new Battle()
+ g.select(0,1);g.cast(1)
+ assert.ok(g.heroes[1].shield>0);assert.equal(g.heroes[3].shield,0)
+ g.select(0,2);g.cast(0,{x:4,z:1})
+ assert.equal(g.shots.length,3)
+ assert.equal(new Set(g.shots.map(v=>v.dz)).size,3)
+ g.cast(1);assert.equal(g.player.haste,4)
+ g.cast(3);assert.equal(g.zones.length,3)
+})
+test('Kael recupera vida no arco frontal e ignora alvos atrás',()=>{
+ const g=new Battle()
+ g.select(0,3)
+ const [k,,,a,b]=g.heroes
+ k.x=k.z=a.z=b.z=0;a.x=2;b.x=-2;k.hp=100
+ g.cast(1);g.cast(0,{x:5,z:0})
+ assert.ok(a.hp<a.max);assert.equal(b.hp,b.max);assert.ok(k.hp>100)
+})

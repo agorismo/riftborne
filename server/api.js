@@ -185,9 +185,19 @@ function simulate(r,state,inputs,now){
  state.board=pack(g)
  if(g.end>=0)r.phase='end'
 }
-async function battle(q,db,me,b,now){
+// Fetch the session, game and pending commands in a single round trip to D1.
+// A second writer can win the CAS. In that case, acknowledge only persisted inputs.
+async function battle(q,db,hash,b,now){
+ if(typeof b.code!=='string'||!/^[A-Z2-9]{6}$/.test(b.code))fail(400,'O código tem seis caracteres.')
+ const [session,snapshot,pending]=await db.batch([
+  q('SELECT uid FROM rb_sessions WHERE hash=? AND expires>?',hash,now),
+  q('SELECT * FROM rb_rooms WHERE code=?',b.code),
+  q('SELECT * FROM rb_inputs WHERE code=? ORDER BY created,rowid LIMIT 60',b.code)
+ ])
+ const me=session.results[0]
+ if(!me)fail(401,'Entre novamente para jogar.')
  const code=b.code
- let r=roomRow(await q('SELECT * FROM rb_rooms WHERE code=?',code).first())
+ let r=roomRow(snapshot.results[0])
  const user=r.members.find(u=>u.uid===me.uid)
  if(!user||user.left)fail(403,'Você não faz parte desta partida.')
  if(r.phase==='closed'||now-r.stamp>1800000)fail(410,'Partida encerrada.')
@@ -195,14 +205,16 @@ async function battle(q,db,me,b,now){
  const incoming=Array.isArray(b.commands)&&b.commands.length>0&&b.commands.length<=10
  const fresh=incoming&&Number.isSafeInteger(b.seq)&&b.seq>user.ack&&b.seq<user.ack+1000
  if(fresh&&r.phase==='playing'){
-  await q('INSERT OR IGNORE INTO rb_inputs(code,uid,seq,created,commands) VALUES(?,?,?,?,?)',code,me.uid,b.seq,now,JSON.stringify(b.commands)).run()
+  const cmds=JSON.stringify(b.commands)
+  const inserted=await q('INSERT OR IGNORE INTO rb_inputs(code,uid,seq,created,commands) VALUES(?,?,?,?,?) RETURNING seq',code,me.uid,b.seq,now,cmds).first()
+  if(inserted)pending.results.push({code,uid:me.uid,seq:b.seq,created:now,commands:cmds})
  }
  for(let i=0;i<4;i++){
   let state=JSON.parse(r.state),u=r.members.find(p=>p.uid===me.uid)
   const payload=()=>visible(r,me.uid,now,{board:state.board,fx:state.fx.filter(e=>e.no>(b.seen||0)),serial:state.serial})
   if(r.phase==='end')return payload()
-  if(!fresh&&now-state.at<115&&now-u.last<1800)return payload()
-  const inputs=(await q('SELECT * FROM rb_inputs WHERE code=? ORDER BY created,rowid LIMIT 60',code).all()).results
+  if(!fresh&&!pending.results.length&&now-state.at<115&&now-u.last<1800)return payload()
+  const inputs=i===0?pending.results:(await q('SELECT * FROM rb_inputs WHERE code=? ORDER BY created,rowid LIMIT 60',code).all()).results
   u.last=Math.max(u.last,now)
   simulate(r,state,inputs,now)
   let saved=await q('UPDATE rb_rooms SET members=?,phase=?,stamp=?,state=?,revision=revision+1 WHERE code=? AND revision=? RETURNING revision',JSON.stringify(r.members),r.phase,now,JSON.stringify(state),code,r.revision).first()
@@ -244,6 +256,20 @@ export async function api(request,db){
   }
   const token=request.headers.get('X-Rift-Guest')||request.headers.get('cookie')?.match(/(?:^|;\s*)rb_session=([A-Z0-9]+)/)?.[1]||''
   const hash=await digest(token)
+  if(op==='input'){
+   if(!token)fail(401,'Sessão inválida.')
+   if(typeof b.code!=='string'||!/^[A-Z2-9]{6}$/.test(b.code)||!Number.isSafeInteger(b.seq)||
+      !Array.isArray(b.commands)||!b.commands.length||b.commands.length>10)fail(400,'Comando inválido.')
+   await q(`INSERT OR IGNORE INTO rb_inputs(code,uid,seq,created,commands)
+    SELECT r.code,s.uid,?,?,? FROM rb_rooms r JOIN rb_sessions s ON s.hash=?
+    JOIN json_each(r.members) AS m ON json_extract(m.value,'$.uid')=s.uid
+    WHERE r.code=? AND r.phase='playing' AND s.expires>? AND r.stamp>?
+    AND coalesce(json_extract(m.value,'$.left'),0)=0
+    AND ?=json_extract(m.value,'$.ack')+1`,
+    b.seq,now,JSON.stringify(b.commands),hash,b.code,now,now-1800000,b.seq).run()
+   return json({})
+  }
+  if(op==='sync')return json(await battle(q,db,hash,b,now))
   const me=token&&await q('SELECT uid,name,guest FROM rb_sessions WHERE hash=? AND expires>?',hash,now).first()
   if(op==='logout'){
    if(me)await q('DELETE FROM rb_sessions WHERE hash=?',hash).run()
@@ -257,7 +283,6 @@ export async function api(request,db){
   }
   if(!me)fail(401,'Entre novamente para jogar.')
   if(!['quick','create'].includes(op)&&(typeof b.code!=='string'||!/^[A-Z2-9]{6}$/.test(b.code)))fail(400,'O código tem seis caracteres.')
-  if(op==='sync')return json(await battle(q,db,me,b,now))
   if(['join','poll','quick','create','start','hero','leave','switch'].includes(op))return json(await lobby(op,b,q,db,me,now))
   fail(404,'Rota desconhecida.')
  }catch(err){

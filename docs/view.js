@@ -177,7 +177,7 @@ export class Display{
    this.ring(x,y,s*.35,'#73ff97',2.4);this.sparkle(x,y,8,'#aeff75')
   }
   for(let a of g.zones){
-   let [x,y]=this.world(a.x,a.z),col=a.u===p?'#ffb22c':team[a.u.team],r=a.r*s
+   let [x,y]=this.world(a.x,a.z),col=a.u===p?['#67e2ff','#ffc45f','#d279ff','#ff6836'][p.skin]:team[a.u.team],r=a.r*s
    c.beginPath();c.ellipse(x,y,r,r*pitch,0,0,tau);c.fillStyle=col+'4a';c.fill()
    this.ring(x,y,r,col,3);this.ring(x,y,r*(1-a.delay/a.total),col,4)
    this.glow(x,y,r,col,.58)
@@ -185,13 +185,13 @@ export class Display{
   if(this.aim&&p.hp>0){
    let [x,y]=this.world(p.x,p.z),[x2,y2]=this.world(this.aim.x,this.aim.z)
    c.strokeStyle='#c9ffffaa';c.lineWidth=5;c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke()
-   this.ring(x2,y2,s*(this.aim.i===3?3.24:.45),'#fff',2)
+   this.ring(x2,y2,s*(this.aim.i===3?[3.24,3.8,2.19,2.7][p.skin]:.45),'#fff',2)
   }
   visible.sort((a,b)=>a.y-b.y)
   for(let {u,x,y,q} of visible){
    let stride=u.moving?sin(u.walk):0
    let yy=y-(Math.abs(stride)*.091+.025*sin(t*3+u.id))*s
-   this.model(u.skin??u.kind,u.team,u.angle+this.yaw,x,u.base?y:yy,s*q,stride,u.swing,u.flash)
+   this.model(u.skin??u.appearance??u.kind,u.team,u.angle+this.yaw,x,u.base?y:yy,s*q,stride,u.swing,u.flash)
    if(u.base){
     let core=u.kind===9,cy=y-(core?3.02:4.06)*lift*s+sin(t*2+u.id)*s*.085,r=s*(core?1.39:1)
     this.glow(x,cy,r*1.31,u.team?"#ff273d":"#14abff",.88)
@@ -211,7 +211,7 @@ export class Display{
   }
   for(let a of g.shots){
    let [x,y]=this.world(a.x,a.z,a.y),angle=a.t?Math.atan2(a.t.x-a.x,a.t.z-a.z):Math.atan2(a.dx,a.dz)
-   let [X,Y]=this.world(a.x-sin(angle),a.z-cos(angle),a.y),col=team[a.u.team]
+   let [X,Y]=this.world(a.x-sin(angle),a.z-cos(angle),a.y),col=a.pierce?['#65dfff','#ffc75f','#da85ff','#ff6732'][a.u.skin]:team[a.u.team]
    let width=s*(a.pierce?.166:a.u.base?.119:.079)
    c.save();c.globalCompositeOperation='lighter'
    let gr=c.createLinearGradient(X,Y,x,y);gr.addColorStop(0,col+'00');gr.addColorStop(1,col)

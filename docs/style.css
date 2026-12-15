@@ -174,3 +174,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
  #store{height:45px}
  #notice{top:27%}
 }
+[data-hero="1"] .a4,[data-hero="1"] .a5,[data-hero="1"] .a6{filter:sepia(.95) saturate(2)}
+[data-hero="2"] .a4,[data-hero="2"] .a5{filter:hue-rotate(72deg)}
+[data-hero="2"] .a7{filter:hue-rotate(239deg)}
+[data-hero="3"] .a4,[data-hero="3"] .a5,[data-hero="3"] .a6{filter:sepia(.92) saturate(5) hue-rotate(-37deg)}

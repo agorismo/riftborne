@@ -8,6 +8,22 @@ export const spells=[
  ['Retorno','Volta à sua base após 3 s. Movimento e dano interrompem o retorno.',0,0],
  ['Poção vital','Restaura 35% da vida máxima e 100 de mana. Compre mais na loja.',15,0]
 ]
+export const kits=[spells,[
+ ['Abalo','Lança uma onda curta que atordoa por 0,65 s.',5,35],
+ ['Muralha solar','Protege Bastion e concede um escudo aos aliados próximos por 4 s.',12,60],
+ ['Investida','Avança e atordoa oponentes no caminho por 0,6 s.',8,35],
+ ['Queda do sol','Atinge uma área larga e atordoa por 1,85 s.',28,95],...spells.slice(4)
+],[
+ ['Leque de sombras','Dispara três flechas em leque que podem acertar o mesmo alvo.',4,35],
+ ['Pulso veloz','Cria uma barreira e acelera os ataques básicos por 4 s.',11,50],
+ ['Passo do eclipse','Salta até 5 unidades e deixa uma armadilha que causa lentidão.',7,35],
+ ['Chuva de ametista','Três ondas de energia varrem a rota e desaceleram os inimigos.',25,95],...spells.slice(4)
+],[
+ ['Corte ardente','Golpe em arco que fere todos os adversários à frente.',3,28],
+ ['Pacto de cinzas','Ganha uma barreira e recupera 24% do dano causado por 4 s.',12,55],
+ ['Rastro de fogo','Dispara em frente e queima os inimigos pelo caminho.',6,40],
+ ['Última brasa','Explode após 0,48 s. Causa 65% mais dano contra heróis com menos de 40% de vida.',24,100],...spells.slice(4)
+]]
 export const shop=[
  ['Orbe celeste','+25% de dano em golpes e magias',350,8],
  ['Passos do vento','+18% de velocidade de movimento',250,9],
@@ -47,6 +63,16 @@ export class Battle {
   this.spawn(true)
  }
  get player(){return this.heroes[this.slot]}
+ varyBots(){
+  const taken=new Set(this.heroes.filter(h=>h.pilot).map(h=>h.skin))
+  const spare=[0,1,2,3,4,5].filter(i=>!taken.has(i)&&this.heroes[i].pilot)
+  for(const h of this.heroes){
+   if(h.pilot||!taken.has(h.kind)||!spare.length)continue
+   // Keep the bot's combat role, only change the duplicated appearance and name.
+   const look=spare.shift()
+   h.appearance=look;h.name=stats[look][0]
+  }
+ }
  select(index,hero,nick){
   let p=this.heroes[index],c=champions[hero]
   Object.assign(p,{mana:420,maxMana:420,xp:0,power:1,pilot:controls(),nick:nick||'',name:nick||c.name,skin:hero,range:c.range,speed:c.speed,hp:c.hp,max:c.hp,atk:c.atk,delay:c.delay,human:true})
@@ -89,7 +115,7 @@ export class Battle {
   let p=this.player
   this.gold-=shop[i][2];this.bought[i]++
   if(i===0)p.power+=.25
-  if(i===1)p.speed+=stats[0][4]*.18
+  if(i===1)p.speed+=champions[p.skin].speed*.18
   if(i===2){p.max+=320;if(p.hp>0)p.hp+=320}
   return true
  }
@@ -111,6 +137,7 @@ export class Battle {
   let dmg=raw*(u.power||1)*(u.kind>=6&&u.kind<8&&t.base?2.2:1)
   let block=Math.min(t.shield,dmg);t.shield-=block;dmg-=block
   if(u.hero&&t.hero){t.assists.set(u,this.t);t.lastHero=u}
+  if(u.skin===3&&u.fury>0&&u.hp>0&&!t.base)u.hp=Math.min(u.max,u.hp+.24*Math.min(t.hp,dmg))
   t.hp=Math.max(0,t.hp-dmg);t.last=this.t;t.flash=.105
   if(t.pilot||u.pilot||u.base||t.base)this.event('number',t,{source:u.id,victim:t.id,value:Math.round(dmg),block:block>0,heavy:raw>100})
   if(t.hp>0)return
@@ -147,7 +174,7 @@ export class Battle {
   this.slot=saved
  }
  attack(u,t){
-  u.angle=Math.atan2(t.x-u.x,t.z-u.z);u.cd=u.delay;u.swing=.32
+  u.angle=Math.atan2(t.x-u.x,t.z-u.z);u.cd=u.delay*(u.haste>0?.62:1);u.swing=.32
   if(u.range<2){this.hurt(t,u.atk,u);this.event('slash',u,{angle:u.angle})}
   else this.shots.push({u,t,x:u.x,z:u.z,y:u.base?3.1:u.hero?1.48:.84,speed:u.base?9:12,dmg:u.atk})
   if(u.pilot||u.base)this.event('shot',u,{big:u.base})
@@ -160,7 +187,7 @@ export class Battle {
   this.recall=0
  }
  cast(i,aim){
-  let p=this.player,s=spells[i],c=champions[p.skin]
+  let p=this.player,s=kits[p.skin][i],c=champions[p.skin]
   if(!s||this.end>=0||p.hp<=0||this.cd[i]>0||p.stun>0||this.dash)return false
   if(p.mana<s[3]){this.say('Mana insuficiente',1);return false}
   if(i===5&&!this.bought[3]){this.say('Compre poções na loja');return false}
@@ -171,10 +198,46 @@ export class Battle {
   if([0,2,3].includes(i)){p.angle=Math.atan2(dx,dz);p.swing=.32}
   this.cd[i]=s[2];p.mana-=s[3];this.recall=0
   this.event('cast',p,{i})
-  if(i===0)this.shots.push({x:p.x,z:p.z,y:1,dx,dz,life:.61,speed:16,u:p,pierce:new Set(),dmg:(174+20*p.level)*c.q})
-  if(i===1){p.guard=4;p.shield=(235+p.level*32)*c.w;p.hp=Math.min(p.max,p.hp+85+p.level*15)}
-  if(i===2){this.goal=null;this.focus=null;this.dash={dx,dz,left:Math.min(p.skin===2?5:3.85,l),hit:new Set()}}
-  if(i===3)this.zones.push({u:p,x:p.x+dx*Math.min(l,8.4),z:p.z+dz*Math.min(l,8.4),r:3.24,delay:.86,total:.86,dmg:(395+p.level*50)*c.r})
+  let hero=p.skin
+  const zone=(x,z,r,delay,dmg,effect)=>this.zones.push({u:p,x,z,r,delay,total:delay,dmg,effect})
+  if(i===0){
+   const dmg=(174+20*p.level)*c.q
+   if(hero===3){
+    this.event('slash',p,{angle:p.angle})
+    for(let v of this.units)if(this.valid(p,v)&&dist(p,v)<3.1+v.r&&((v.x-p.x)*dx+(v.z-p.z)*dz)>.08*dist(p,v)){
+     this.hurt(v,dmg*1.32,p);this.event('impact',v,{team:p.team})
+    }
+   }else for(let a of hero===2?[-.243,0,.243]:[0]){
+    let speed=hero===1?13:hero===2?19:16
+    this.shots.push({x:p.x,z:p.z,y:1,dx:dx*Math.cos(a)-dz*Math.sin(a),dz:dz*Math.cos(a)+dx*Math.sin(a),life:hero===1?.43:hero===2?.51:.61,speed,u:p,pierce:new Set(),dmg:dmg*(hero===2?.57:1)})
+   }
+  }
+  if(i===1){
+   p.guard=4;p.shield=(235+p.level*32)*c.w
+   if(hero===0)p.hp=Math.min(p.max,p.hp+85+p.level*15)
+   if(hero===1)for(let ally of this.heroes){
+    if(ally===p||ally.team!==p.team||ally.hp<=0||dist(p,ally)>5.5)continue
+    ally.guard=4;ally.shield=Math.max(ally.shield,p.shield*.55)
+    this.event('level',ally)
+   }
+   if(hero===2)p.haste=4
+   if(hero===3)p.fury=4
+  }
+  if(i===2){
+   this.goal=null;this.focus=null
+   this.dash={dx,dz,left:Math.min(hero===2?5:3.85,l),hit:new Set()}
+   if(hero===2)zone(p.x,p.z,1.94,.61,66+7*p.level,'snare')
+  }
+  if(i===3){
+   const dmg=(395+p.level*50)*c.r
+   const place=(d,r,duration,amount,effect)=>zone(p.x+dx*d,p.z+dz*d,r,duration,amount,effect)
+   if(hero===2){
+    const center=clamp(l,2.2,8.4)
+    for(let j=-1;j<=1;j++)place(center+j*2.16,2.19,.69+.23*j,dmg*.61,'snare')
+   }else if(hero===3)place(Math.min(l,5.8),2.7,.48,dmg,'execute')
+   else if(hero===1)place(Math.min(l,7.4),3.8,.91,dmg,'sun')
+   else place(Math.min(l,8.4),3.24,.86,dmg,'stars')
+  }
   if(i===4){this.recall=3;this.goal=null;this.focus=null}
   if(i===5){p.hp=Math.min(p.max,p.hp+.35*p.max);p.mana=Math.min(p.maxMana,p.mana+100);this.bought[3]--}
   return true
@@ -192,7 +255,7 @@ export class Battle {
   if(this.dash){
    let d=this.dash,k=Math.min(d.left,dt*25);d.left-=k
    p.x+=d.dx*k;p.z+=d.dz*k;this.event('trail',p)
-   for(let t of this.units)if(this.valid(p,t)&&!d.hit.has(t)&&dist(p,t)<1.1+t.r){d.hit.add(t);this.hurt(t,(115+p.level*14)*champions[p.skin].e,p)}
+   for(let t of this.units)if(this.valid(p,t)&&!d.hit.has(t)&&dist(p,t)<1.1+t.r){d.hit.add(t);if(p.skin===1&&!t.base)t.stun=Math.max(t.stun,.6);this.hurt(t,(115+p.level*14)*champions[p.skin].e,p)}
    if(d.left<=0)this.dash=null
    return
   }
@@ -256,6 +319,8 @@ export class Battle {
    u.moving=false
    for(let k of ['cd','swing','flash','slow','stun','guard','spell'])u[k]=Math.max(0,u[k]-dt)
    if(!u.guard)u.shield=0
+   if(u.haste>0)u.haste-=dt
+   if(u.fury>0)u.fury-=dt
    if(u.hp<=0){
     if(u.hero&&(u.respawn-=dt)<=0){
      u.hp=u.max;u.x=home(u.team);u.z=u.lane*.64;u.assists.clear();u.lastHero=null;u.angle=u.team?-1.6:1.6
@@ -290,7 +355,10 @@ export class Battle {
    if(s.pierce){
     let old={x:s.x,z:s.z};s.x+=a*s.dx;s.z+=a*s.dz
     for(let v of this.units)if(this.valid(s.u,v)&&!s.pierce.has(v)&&lineDist(old,s,v)<v.r+.49){
-     s.pierce.add(v);v.slow=2.1;this.hurt(v,s.dmg,s.u);this.event('impact',v,{ice:true})
+     s.pierce.add(v)
+     if(s.u.skin===0)v.slow=2.1
+     if(s.u.skin===1&&!v.base)v.stun=Math.max(v.stun,.65)
+     this.hurt(v,s.dmg,s.u);this.event('impact',v,{ice:s.u.skin===0,team:s.u.team})
     }
     return (s.life-=dt)>0
    }
@@ -303,8 +371,10 @@ export class Battle {
    if((a.delay-=dt)>0)return true
    this.event('blast',a,{big:a.u===this.player,team:a.u.team,r:a.r})
    for(let t of this.units)if(this.valid(a.u,t)&&dist(a,t)<a.r+t.r*.55){
-    this.hurt(t,a.dmg*(t.base?.68:1),a.u)
-    if(!t.base&&a.u.pilot)t.stun=a.u.skin===1?1.85:1.45
+    const finish=a.effect==='execute'&&t.hero&&t.hp<t.max*.4
+    this.hurt(t,a.dmg*(t.base?.68:finish?1.65:1),a.u)
+    if(!t.base&&a.effect==='snare')t.slow=Math.max(t.slow,1.72)
+    else if(!t.base&&a.u.pilot&&a.effect!=='execute')t.stun=Math.max(t.stun,a.u.skin===1?1.85:1.45)
    }
    return false
   })
@@ -353,6 +423,7 @@ export function multiplayer(players){
    }
  }
  for(let member of players)g.select(member.slot,member.hero,member.name)
+ g.varyBots()
  g.slot=players[0].slot
  return g
 }

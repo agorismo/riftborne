@@ -1,13 +1,17 @@
 import {appearance} from './appearance.js'
 import {initLobby,send,goHome} from './lobby.js'
-import {Battle,champions,spells,shop,clamp,dist} from './arena.js'
+import {Battle,champions,kits,spells,shop,clamp,dist} from './arena.js'
 import {Display,ready} from './view.js'
 const $=id=>document.getElementById(id),time=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>('0'+n).slice(-2)).join(':')
 const keys=['Q','W','E','R','B','F'],pressed=new Set(),modal=$('modal'),panel=$('content')
 let g=new Battle(),v=new Display($('game'),$('map')),started=false,menu='',stamp=0,acc=0,noticeUntil=0,aim=null,held=null,pad=null
-let online=false,freeze=0,behind=0
+let online=false,freeze=0,behind=0,networkPeriod=.20
 function setHero(){
  const h=g.player.skin||0
+ $('arena').dataset.hero=h
+ for(let [i,button] of [...$('spells').children].entries()){
+  button.setAttribute('aria-label',keys[i]+' · '+kits[h][i][0])
+ }
  $('portrait').firstElementChild.className='art a'+h
  $('champName').textContent=champions[h].name
  $('pauseBtn').setAttribute('aria-label',online?'Menu da partida':'Pausar')
@@ -24,12 +28,13 @@ function syncMatch(board,first,fx,wait){
   online=true;started=true;menu='';modal.hidden=true;v.focus=board.player.x*.41;v.centerZ=0;v.fx=[];acc=0
   $('hint').hidden=true;noticeUntil=0;lastNetworkMotion={x:0,z:0}
  }else{
+  networkPeriod=.52*networkPeriod+.48*behind
   for(let u of board.units){
    let o=g.units.find(old=>old.id===u.id)
    if(!o||o.hp<=0||u.hp<=0||Math.hypot(o.x-u.x,o.z-u.z)>2.8)continue
    u.drawX=(o.drawX||0)+o.x-u.x;u.drawZ=(o.drawZ||0)+o.z-u.z
   }
-  if(g.focus)v.hover=board.units.find(u=>u.id===v.hover?.id)
+  if(v.hover)v.hover=board.units.find(u=>u.id===v.hover?.id)
   board.mv=g.mv
  }
  g=board;behind=0;freeze=performance.now()+wait
@@ -89,7 +94,7 @@ function events(){
 }
 function paint(id,value){let el=$(id);if(el.textContent!==String(value))el.textContent=value}
 function hud(){
- let p=g.player
+ let p=g.player,skills=kits[p.skin]
  paint('hp',Math.ceil(p.hp)+' / '+p.max);paint('mp',Math.floor(p.mana)+' / '+p.maxMana)
  paint('level',p.level);paint('gold',Math.floor(g.gold));paint('clock',time(g.t));paint('ally',g.score[0]);paint('enemy',g.score[1])
  paint('stock',g.bought[3]);paint('kda',p.k+' / '+p.d+' / '+p.a)
@@ -98,8 +103,8 @@ function hud(){
  $('dead').style.display=p.hp<=0?'flex':'none';if(p.hp<=0)paint('dead','Renascimento em '+Math.ceil(p.respawn)+' s')
  if(frameTime>noticeUntil)$('notice').style.opacity=0
  for(let i=0;i<6;i++){
-  let b=$('cool'+i),time=i===4?g.recall:g.cd[i],low=p.mana<spells[i][3]||i===5&&!g.bought[3]
-  let percent=Math.ceil(100*time/(i===4?3:spells[i][2]))
+  let b=$('cool'+i),time=i===4?g.recall:g.cd[i],low=p.mana<skills[i][3]||i===5&&!g.bought[3]
+  let percent=Math.ceil(100*time/(i===4?3:skills[i][2]))
   b.style.background=time?'conic-gradient(#06131be0 '+percent+'%,#070e1380 0)':low||p.hp<=0?'#051624a8':'transparent'
   paint('cool'+i,time?(time<1?time.toFixed(1):Math.ceil(time)):'')
  }
@@ -119,7 +124,7 @@ function close(){
  $('game').focus({preventScroll:true})
 }
 function restart(hero=g.player.skin||0){
- g=new Battle();g.select(0,hero);setHero();started=false;v.focus=0;v.centerZ=0;v.fx=[];v.hover=null;noticeUntil=-1;acc=0;menu=''
+ g=new Battle();g.select(0,hero);g.varyBots();setHero();started=false;v.focus=0;v.centerZ=0;v.fx=[];v.hover=null;noticeUntil=-1;acc=0;menu=''
  $('hint').hidden=false;close();hud();v.draw(g,0)
 }
 function addButton(text,action,primary=false){
@@ -144,7 +149,7 @@ function store(){
 function score(){
  panel.innerHTML='<p class="balance">Azul '+g.score[0]+' × '+g.score[1]+' Vermelho · '+time(g.t)+'</p><small>Herói · Nível &nbsp; / &nbsp; Abates · Mortes · Assistências</small>'
  g.heroes.forEach(u=>{
-  panel.insertAdjacentHTML('beforeend','<div class="result"><div class="art a'+(u.skin??[0,1,2,3,2,1][u.kind])+'"></div><strong style="color:'+(u.team?'#ff96a4':'#8bdfff')+'">'+u.name+' · '+u.level+'</strong><span>'+u.k+' / '+u.d+' / '+u.a+'</span></div>')
+  panel.insertAdjacentHTML('beforeend','<div class="result"><div class="art a'+(u.skin??[0,1,2,3,2,1][u.appearance??u.kind])+'"></div><strong style="color:'+(u.team?'#ff96a4':'#8bdfff')+'">'+u.name+' · '+u.level+'</strong><span>'+u.k+' / '+u.d+' / '+u.a+'</span></div>')
  })
 }
 function open(id){
@@ -183,8 +188,8 @@ function open(id){
   panel.innerHTML='<p>Avance com sua equipe e suas tropas. Derrube a torre adversária para liberar o núcleo inimigo. Destrua o núcleo para vencer.</p>'+
    '<p>'+(v.mobile?'Arraste o controle à esquerda para andar. Toque em um alvo ou use o botão de ataque. Toque nas magias para usar a mira automática ou arraste as magias de ataque para mirar.':'Clique no chão ou use as setas para mover. Clique em um inimigo para persegui-lo. Espaço seleciona um alvo próximo. Use Q, E e R na direção do cursor ou clique nos ícones para usar a mira automática.')+'</p>'+
    '<p>Seus golpes básicos são automáticos. Fique atrás das tropas para evitar os disparos da torre. Ganhe ouro e experiência nas lutas e compre itens na loja. Após 3 minutos, cada abate de tropa ou herói também danifica uma estrutura da equipe derrotada.</p>'
-  spells.forEach(([n,d,s,c],i)=>panel.insertAdjacentHTML('beforeend','<div class="line">'+(i===4?'<svg style="width:49px;color:#98e6ff"><use href="#recall"/></svg>':'<span class="art a'+(i===5?11:i+4)+'"></span>')+'<div><b>'+keys[i]+' · '+n+'</b><small>'+d+(s?' '+s+' s de recarga.':'')+(c?' '+c+' de mana.':'')+'</small></div></div>'))
-  addButton('Voltar à arena',close,true)
+  (kits[$('home').hidden?g.player.skin:Number(localStorage.getItem('rb:hero'))]||spells).forEach(([n,d,s,c],i)=>panel.insertAdjacentHTML('beforeend','<div class="line">'+(i===4?'<svg style="width:49px;color:#98e6ff"><use href="#recall"/></svg>':'<span class="art a'+(i===5?11:i+4)+'"></span>')+'<div><b>'+keys[i]+' · '+n+'</b><small>'+d+(s?' '+s+' s de recarga.':'')+(c?' '+c+' de mana.':'')+'</small></div></div>'))
+  addButton($('home').hidden?'Voltar à arena':'Voltar ao menu',close,true)
  }
  $('window').scrollTop=0
  ;(id==='end'?panel.querySelector('button'):$('close')).focus({preventScroll:true})
@@ -204,6 +209,7 @@ for(let i=0;i<6;i++){
   '<span class="cool" id="cool'+i+'"></span><kbd>'+keys[i]+'</kbd>'+(i===5?'<span id="stock">2</span>':'')
  b.onpointerenter=e=>{
   if(e.pointerType!=='mouse'||menu||v.mobile)return
+  const [name,desc,cd,mana]=kits[g.player.skin][i]
   $('tip').innerHTML='<b>'+keys[i]+' · '+name+'</b>'+desc+(cd?'<small>'+cd+' s de recarga'+(mana?' · '+mana+' de mana':'')+'</small>':'')
   $('tip').style.display='block'
  }
@@ -217,7 +223,7 @@ for(let i=0;i<6;i++){
   if(held?.id!==e.pointerId||![0,2,3].includes(i))return
   let x=e.clientX-held.x,y=e.clientY-held.y,l=Math.hypot(x,y)
   if(l<9){v.aim=null;return}
-  let dir=v.direction(x/l,y/l),reach=i===2?3.85:i===3?clamp(l/10,1,8.4):9.76
+  let dir=v.direction(x/l,y/l),reach=i===2?(g.player.skin===2?5:3.85):i===3?clamp(l/10,1,[8.4,7.4,8.4,5.8][g.player.skin]):[9.76,5.59,9.69,3.1][g.player.skin]
   v.aim={x:g.player.x+dir.x*reach,z:g.player.z+dir.z*reach,i}
  }
  b.onpointerup=e=>{if(held?.id===e.pointerId){cast(i,v.aim);held=null;v.aim=null}}
@@ -312,7 +318,7 @@ function frame(now){
      const {x,z}=g.mv
      if(x!==lastNetworkMotion.x||z!==lastNetworkMotion.z){send(['dir',x,z]);lastNetworkMotion={x,z}}
      behind+=dt
-     if(behind<.4){
+     if(behind<Math.min(.99,Math.max(.40,networkPeriod*1.35))){
       acc+=dt
       while(acc>=1/30&&g.end<0){g.step(1/30);acc-=1/30}
       g.events.length=0
