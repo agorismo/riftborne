@@ -1,10 +1,11 @@
-import {multiplayer,pack,restore,execute} from '../docs/arena.js'
+import {preferred,multiplayer,pack,restore,execute} from '../docs/arena.js'
 const alpha='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const key=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),c=>alpha[c%32]).join('')
 const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('')
 const encode=s=>new TextEncoder().encode(s)
 const digest=async s=>hex(await crypto.subtle.digest('SHA-256',encode(s)))
-const idHero=x=>Number.isInteger(x)&&x>=0&&x<=3?x:0
+const idHero=x=>Number.isInteger(x)&&x>=0&&x<=5?x:0
+const idLane=(x,h)=>Number.isInteger(x)&&x>=0&&x<=3?x:preferred[idHero(h)]
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})}
 const json=(data,headers={},status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}})
 const sessionCookie=(value,ttl,secure)=>'rb_session='+value+'; HttpOnly; Path=/; SameSite=Strict; Max-Age='+ttl+(secure?'; Secure':'')
@@ -19,21 +20,21 @@ function equal(a,b){
  return v===0
 }
 function freeSlot(members,side=null){
- const order=side===null?[0,3,1,4,2,5]:side?[3,4,5]:[0,1,2]
+ const order=side===null?[0,5,1,6,2,7,3,8,4,9]:side?[5,6,7,8,9]:[0,1,2,3,4]
  return order.find(i=>!members.some(p=>p.slot===i))
 }
 function visible(r,uid,now,extra={}){
  const me=r.members.find(u=>u.uid===uid)
  return {code:r.code,quick:!!r.quick,phase:r.phase,slot:me?.slot,host:r.members[0]?.uid===uid,
-  members:r.members.map(({slot,name,hero,last,guest,left})=>({slot,name,hero,guest:!!guest,online:!left&&now-last<8500})),
+  members:r.members.map(({slot,name,hero,lane,last,guest,left})=>({slot,name,hero,lane,guest:!!guest,online:!left&&now-last<8500})),
   revision:r.revision,start:r.start?Math.max(0,r.start-now):null,ack:me?.ack||0,...extra}
 }
 function roomRow(row){
  if(!row)fail(404,'Sala encerrada ou código incorreto.')
  return {...row,members:JSON.parse(row.members)}
 }
-function player(me,slot,hero,now){
- return {uid:me.uid,name:me.name,guest:me.guest,slot,hero:idHero(hero),last:now,ack:0}
+function player(me,slot,hero,now,lane){
+ return {uid:me.uid,name:me.name,guest:me.guest,slot,hero:idHero(hero),lane:idLane(lane,hero),last:now,ack:0}
 }
 async function throttle(q,scope,limit,now){
  const bucket=scope+':'+Math.floor(now/60000)
@@ -66,18 +67,18 @@ async function auth(op,b,q,db,request,now){
  return json({name,guest,token:guest?token:undefined},guest?{}:{'Set-Cookie':sessionCookie(token,ttl,secure)})
 }
 async function make(q,me,b,quick,now){
- let code=key(6),members=[player(me,0,b.hero,now)]
+ let code=key(6),members=[player(me,0,b.hero,now,b.lane)]
  let r={code,phase:'lobby',members,quick,revision:1,start:0}
  const made=await q(`INSERT INTO rb_rooms
  SELECT ?, 'lobby', ?, 1, ?, ?, 1, 0, NULL WHERE ?=0 OR NOT EXISTS
- (SELECT 1 FROM rb_rooms WHERE quick=1 AND phase='lobby' AND size<6 AND stamp>?)
+ (SELECT 1 FROM rb_rooms WHERE quick=1 AND phase='lobby' AND size<10 AND stamp>?)
  RETURNING code`,code,+quick,JSON.stringify(members),now,+quick,now-12000).first()
  if(!made)return null
  return visible(r,me.uid,now)
 }
 async function quickRoom(q,me,b,now){
  for(let i=0;i<4;i++){
-  const row=await q("SELECT code FROM rb_rooms WHERE quick=1 AND phase='lobby' AND size<6 AND stamp>? ORDER BY size DESC, stamp ASC LIMIT 1",now-12000).first()
+  const row=await q("SELECT code FROM rb_rooms WHERE quick=1 AND phase='lobby' AND size<10 AND stamp>? ORDER BY size DESC, stamp ASC LIMIT 1",now-12000).first()
   if(row)return row
   const made=await make(q,me,b,true,now)
   if(made)return made
@@ -93,7 +94,7 @@ async function lobby(op,b,q,db,me,now){
   if(row.members)return row
   code=row.code
  }
- for(let i=0;i<6;i++){
+ for(let i=0;i<13;i++){
   let r=roomRow(await q('SELECT * FROM rb_rooms WHERE code=?',code).first())
   if(now-r.stamp>1800000)fail(404,'Sala expirada.')
   const joining=op==='join'||op==='quick'
@@ -121,27 +122,27 @@ async function lobby(op,b,q,db,me,now){
   if(!u){
    const slot=freeSlot(r.members)
    if(slot===undefined){
-    if(op!=='quick')fail(409,'Essa sala já tem seis jogadores.')
+    if(op!=='quick')fail(409,'Essa sala já tem dez jogadores.')
     const target=await quickRoom(q,me,b,now)
     if(target.members)return target
     code=target.code
     continue
    }
-   u=player(me,slot,b.hero,now);r.members.push(u)
+   u=player(me,slot,b.hero,now,b.lane);r.members.push(u)
   }
   if(op==='leave')r.members=r.members.filter(p=>p!==u)
   if(op==='switch'){
-   let slot=freeSlot(r.members,u.slot<3?1:0)
+   let slot=freeSlot(r.members,u.slot<5?1:0)
    if(slot===undefined)fail(409,'O outro time está completo.')
    u.slot=slot
   }
-  if(op==='hero')u.hero=idHero(b.hero)
-  const eligible=r.members.some(p=>p.slot<3)&&r.members.some(p=>p.slot>=3)
+  if(op==='hero'){u.hero=idHero(b.hero);u.lane=idLane(b.lane,b.hero)}
+  const eligible=r.members.some(p=>p.slot<5)&&r.members.some(p=>p.slot>=5)
   if(op==='start'&&r.members[0]!==u)fail(403,'Apenas o líder pode iniciar.')
   if(op==='start'&&!eligible)fail(409,'É preciso um jogador de cada lado.')
   if(!eligible)r.start=0
   if(eligible&&r.quick&&!r.start)r.start=now+12000
-  if(eligible&&r.members.length===6&&r.quick)r.start=Math.min(r.start,now+3000)
+  if(eligible&&r.members.length===10&&r.quick)r.start=Math.min(r.start,now+3000)
   const launch=eligible&&(op==='start'||r.start&&r.start<=now)
   if(!launch&&op==='poll'&&before===r.members.length&&now-u.last<3500)return visible(r,me.uid,now)
   u.last=now
@@ -211,6 +212,7 @@ async function battle(q,db,hash,b,now){
  }
  for(let i=0;i<4;i++){
   let state=JSON.parse(r.state),u=r.members.find(p=>p.uid===me.uid)
+  if(state.board.map!==3)fail(410,'Partida de uma versão antiga. Crie outra sala.')
   const payload=()=>visible(r,me.uid,now,{board:state.board,fx:state.fx.filter(e=>e.no>(b.seen||0)),serial:state.serial})
   if(r.phase==='end')return payload()
   if(!fresh&&!pending.results.length&&now-state.at<115&&now-u.last<1800)return payload()
@@ -225,7 +227,7 @@ async function battle(q,db,hash,b,now){
    if(r.phase==='end')for(let p of r.members){
     if(p.guest)continue
     const h=state.board.units[p.slot]
-    writes.push(q('INSERT OR IGNORE INTO rb_results VALUES(?,?,?,?,?,?,?,?,?)',code+'-'+r.start,p.uid,+(!p.left&&h.team===state.board.end),h.k,h.d,h.a,p.hero,Math.round(state.board.t),now))
+    writes.push(q('INSERT OR IGNORE INTO rb_results VALUES(?,?,?,?,?,?,?,?,?)',code+'-'+r.start,p.uid,+(!p.left&&(state.board.end===2||h.team===state.board.end)),h.k,h.d,h.a,p.hero,Math.round(state.board.t),now))
    }
    if(writes.length)await db.batch(writes)
    return payload()
@@ -283,6 +285,21 @@ export async function api(request,db){
   }
   if(!me)fail(401,'Entre novamente para jogar.')
   if(!['quick','create'].includes(op)&&(typeof b.code!=='string'||!/^[A-Z2-9]{6}$/.test(b.code)))fail(400,'O código tem seis caracteres.')
+  if(op==='chat'){
+   const line=typeof b.line==='string'?b.line.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,140):''
+   if(line)await throttle(q,'chat'+me.uid,16,now)
+   for(let i=0;i<5;i++){
+    const row=roomRow(await q("SELECT * FROM rb_rooms WHERE code=? AND phase='end'",b.code).first())
+    if(!row.members.some(m=>m.uid===me.uid&&!m.left))fail(403,'Você não participou desta partida.')
+    if(now-row.stamp>600000)fail(410,'O bate-papo terminou.')
+    const state=JSON.parse(row.state),lines=state.chat||[]
+    if(!line)return json({lines})
+    lines.push({name:me.name,line})
+    state.chat=lines.slice(-26)
+    if(await q("UPDATE rb_rooms SET state=?,revision=revision+1 WHERE code=? AND revision=? RETURNING revision",JSON.stringify(state),b.code,row.revision).first())return json({lines:state.chat})
+   }
+   fail(409,'O chat mudou. Tente novamente.')
+  }
   if(['join','poll','quick','create','start','hero','leave','switch'].includes(op))return json(await lobby(op,b,q,db,me,now))
   fail(404,'Rota desconhecida.')
  }catch(err){

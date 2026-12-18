@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#071623">
-<title>Riftborne Online · Arena 3v3</title>
-<link rel="stylesheet" href="./style.css?v=2.1.1"><link rel="stylesheet" href="./lobby.css?v=2.1.1">
-<link rel="preload" as="image" href="./art/astral.webp">
+<title>Riftborne Online · Lua de Sangue · 5v5</title>
+<link rel="stylesheet" href="./style.css?v=3.0.0"><link rel="stylesheet" href="./lobby.css?v=3.0.0">
+<link rel="preload" as="image" href="./art/nocturne.webp">
 <link rel="preload" as="image" href="./art/garden.webp">
 <link rel="preload" as="image" href="./art/atlas.webp">
 </head>
@@ -50,7 +50,7 @@
  </header>
  <section class="lounge">
   <div class="titlebox">
-   <div class="superline">Arena 3v3</div>
+   <div class="superline">Lua de Sangue · 5v5</div>
    <h1>Riftborne</h1>
    <div class="filigree"><i></i><svg><use href="#crest"/></svg><i></i></div>
   </div>
@@ -99,6 +99,8 @@
    <button class="circle" id="guide" title="Como jogar" aria-label="Como jogar"><svg><use href="#book"/></svg></button>
    <button class="circle" id="pauseBtn" title="Pausar (Esc)" aria-label="Pausar"><svg><use href="#pause"/></svg></button>
   </nav>
+  <section id="objective"><b id="phase"></b><span id="objectiveText"></span></section>
+  <button id="ward" aria-label="Colocar sentinela (D)" title="Sentinela (D)"><svg viewBox="0 0 24 24"><path d="M1 12q11-16 22 0Q12 28 1 12Z"/><circle cx="12" cy="12" r="4"/></svg><span id="wardCD">D</span></button>
   <div id="notice" role="status"></div>
   <button id="mapBox" aria-label="Minimapa. Clique em um ponto da rota para mover seu herói." title="Clique para se mover"><canvas id="map" width="400" height="400"></canvas><i></i></button>
   <div id="actions">
@@ -132,6 +134,6 @@ const warn=()=>{
  status.append(retry);load.append(status)
 }
 const timer=setTimeout(warn,16000)
-import('./main.js?v=2.1.1').catch(()=>{warn()}).finally(()=>clearTimeout(timer))
+import('./main.js?v=3.0.0').catch(()=>{warn()}).finally(()=>clearTimeout(timer))
 </script>
 </body></html>

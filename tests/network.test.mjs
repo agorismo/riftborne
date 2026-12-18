@@ -25,26 +25,26 @@ test('registro, sessão, nomes únicos e senha',async()=>{
  assert.equal((await alice('login',{name:'lua',proof})).name,'Lua')
  db.close()
 })
-test('sala por convite, seis participantes, comandos simultâneos e resultado persistente',async()=>{
+test('sala por convite, dez participantes, comandos simultâneos e resultado persistente',async()=>{
  let time=Date.now(),orig=Date.now
- const db=database(),[a,b,c,d,e,f,other]=Array.from({length:7},()=>client(db))
+ const db=database(),[a,b,c,d,e,f,h,i,j,k,other]=Array.from({length:11},()=>client(db))
  try{
   Date.now=()=>time
   await a('signup',{name:'Azul',proof});await b('signup',{name:'Vermelho',proof})
   const {code}=await a('create',{hero:1})
   await a('start',{code},409)
   await b('join',{code,hero:2});await b('start',{code},403)
-  for(let u of [c,d,e,f,other])await u('guest')
-  await Promise.all([c,d,e,f].map(u=>u('join',{code,hero:3})))
+  for(let u of [c,d,e,f,h,i,j,k,other])await u('guest')
+  await Promise.all([c,d,e,f,h,i,j,k].map(u=>u('join',{code,hero:3})))
   await other('join',{code},409);await other('sync',{code},403)
-  let s=await a('start',{code});assert.equal(s.members.length,6)
+  let s=await a('start',{code});assert.equal(s.members.length,10)
   time+=3200
   await Promise.all([a('sync',{code,seq:1,commands:[['buy',0],['cast',1]]}),b('sync',{code,seq:1,commands:[['buy',2],['move',10,2]]})])
   time+=300
   let x=await a('sync',{code}),y=await b('sync',{code})
   assert.deepEqual(x.board,y.board)
   assert.equal(x.board.units[x.slot].pilot.bought[0],1)
-  assert.equal(x.board.units[y.slot].pilot.bought[2],1)
+  assert.equal(x.board.units[y.slot].pilot.bought[2],2)
   assert.equal(x.board.units[y.slot].name,'Vermelho')
   assert.ok(x.board.units[x.slot].shield>0)
   assert.ok(!JSON.stringify(x).includes('"uid":'))
@@ -52,6 +52,10 @@ test('sala por convite, seis participantes, comandos simultâneos e resultado pe
   await c('leave',{code});await c('sync',{code},403)
   for(let n=0;n<360&&x.phase!=='end';n++){time+=1000;x=await a('sync',{code});await b('sync',{code})}
   assert.equal(x.phase,'end')
+  await other('chat',{code},403);await c('chat',{code},403)
+  await a('chat',{code,line:'Revanche?'})
+  assert.deepEqual((await b('chat',{code})).lines,[{name:'Azul',line:'Revanche?'}])
+  assert.equal((await b('profile')).wins,Number(x.board.end===2))
   assert.equal((await a('profile')).games,1);assert.equal((await b('profile')).games,1)
   assert.equal((await b('ranking')).rows.length,2)
  }finally{Date.now=orig;db.close()}
@@ -64,18 +68,18 @@ test('fila, troca de time e saída do líder',async()=>{
  assert.equal((await b('switch',{code})).slot,1)
  await a('leave',{code});assert.equal((await b('poll',{code})).host,true);db.close()
 })
-test('os seis heróis preservam vínculos e habilidades após serialização',()=>{
- let members=Array.from({length:6},(_,slot)=>({slot,name:'Hero'+slot,hero:slot%4})),g=multiplayer(members)
+test('os dez heróis preservam vínculos e habilidades após serialização',()=>{
+ let members=Array.from({length:10},(_,slot)=>({slot,name:'Hero'+slot,hero:slot%6})),g=multiplayer(members)
  for(let i=0;i<600;i++){
   if(i%33===0)for(let m of members)execute(g,m.slot,['cast',Math.floor(i/33)%4])
   g.step(1/30)
   if(i%3===0)g=restore(JSON.parse(JSON.stringify(pack(g))),3)
  }
  assert.equal(g.heroes[3],g.player)
- assert.equal(g.heroes.filter(h=>h.pilot).length,6)
+ assert.equal(g.heroes.filter(h=>h.pilot).length,10)
 })
 test('buscas simultâneas entram na mesma partida e iniciam sozinhas',async()=>{
- const db=database(),users=Array.from({length:6},()=>client(db))
+ const db=database(),users=Array.from({length:10},()=>client(db))
  let now=Date.now(),orig=Date.now
  try{
   Date.now=()=>now
@@ -86,7 +90,7 @@ test('buscas simultâneas entram na mesma partida e iniciam sozinhas',async()=>{
   now+=3100
   assert.equal((await users[1]('poll',{code})).phase,'playing')
   await users[0]('sync',{code:[code]},400)
-  assert.equal((await users[0]('sync',{code})).members.length,6)
+  assert.equal((await users[0]('sync',{code})).members.length,10)
  }finally{Date.now=orig;db.close()}
 })
 test('envio antecipado é idempotente e limitado a participantes da sala',async()=>{

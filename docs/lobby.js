@@ -1,22 +1,33 @@
-import {champions,kits,restore,execute,clamp} from './arena.js?v=2.1.1'
-import {renderModel} from './models.js?v=2.1.1'
+import {routes,preferred,faceslot,champions,kits,restore,execute,clamp} from './arena.js?v=3.0.0'
+import {renderModel} from './models.js?v=3.0.0'
 const el=id=>document.getElementById(id),body=el('lobbyBody'),overlay=el('overlay'),heroPrefs='rb:hero',stored='rb:room'
 const home=el('home'),error=el('error')
 const root=new URL('.',location.href)
 const live='https://riftborne-arena.workspace-527307.chatgpt.site/'
 const pages=location.hostname.endsWith('.github.io')
 
-let hero=clamp(Number(localStorage.getItem(heroPrefs))||0,0,3),profile={},mode='',room=null,lock=false,timeout=0,generation=0,handlers={},afterAuth=null
+let hero=clamp(Number(localStorage.getItem(heroPrefs))||0,0,5),profile={},mode='',room=null,lock=false,timeout=0,generation=0,handlers={},afterAuth=null
 let sequence=0,seen=0,out=[],net=false,sessionCode='',inputTimer=0
 const icon=i=>'<span class="art a'+i+'"></span>'
 const codeOK=x=>/^[A-Z2-9]{6}$/.test(x)
+let lane=null
+const laneIndex=()=>lane??preferred[hero]
+const selector=()=>'<div class="routePicker" aria-label="Escolha a rota">'+routes.map((r,i)=>'<button data-lane="'+i+'" aria-pressed="'+(i===laneIndex())+'">'+r+'</button>').join('')+'</div>'
+function bindRoutes(roomMode){
+ const buttons=body.querySelectorAll('[data-lane]')
+ buttons.forEach(b=>b.onclick=()=>{
+  lane=Number(b.dataset.lane)
+  buttons.forEach(item=>item.setAttribute('aria-pressed',String(item===b)))
+  if(roomMode)run(()=>actionRoom('hero',{hero,lane}))
+ })
+}
 const heroLabel=h=>champions[h].name+' · '+champions[h].role
 const format=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
 
 function passPage(intent,code=''){
  if(!pages)return false
  const target=new URL(live)
- target.searchParams.set('acao',intent);target.searchParams.set('heroi',hero)
+ target.searchParams.set('acao',intent);target.searchParams.set('heroi',hero);target.searchParams.set('rota',laneIndex())
  if(code)target.searchParams.set('sala',code)
  location.assign(target.href)
  return true
@@ -59,7 +70,7 @@ function picks(dest,fn){
  champions.forEach((h,i)=>{
   let b=document.createElement('button');b.className='pick'+(hero===i?' active':'')
   b.title=h.name+' · '+h.role;b.setAttribute('aria-label',b.title)
-  b.setAttribute('aria-pressed',String(hero===i));b.innerHTML=icon(i)
+  b.setAttribute('aria-pressed',String(hero===i));b.innerHTML=icon(faceslot(i))
   b.onclick=()=>{choose(i);fn?.(i)}
   dest.appendChild(b)
  })
@@ -113,7 +124,7 @@ function roster(){
   if(key===last){requestAnimationFrame(draw);return}
   last=key
   ctx.clearRect(0,0,350,315)
-  let {image,size,origin}=renderModel(c.model,0,yaw,0,0,inspectFace?'face':true,blink)
+  let {image,size,origin}=renderModel(c.model,1,yaw,0,0,inspectFace?'face':true,blink)
   if(inspectFace){
    ctx.drawImage(image,0,-10,350,350)
    const shadow=ctx.createLinearGradient(0,241,0,315)
@@ -200,7 +211,7 @@ async function connect(action,code=''){
  let gen=++generation
  show('loading','Conectando…')
  try{
-  const r=await call(action,{code,hero})
+  const r=await call(action,{code,hero,lane:laneIndex()})
   if(gen!==generation||mode!=='loading')return
   room=r;sessionStorage.setItem(stored,r.code)
   renderRoom(r);if(!net)poll(gen)
@@ -221,7 +232,7 @@ function renderRoom(r){
  if(r.phase!=='lobby'){launch(r);return}
  if(mode!=='room'){
   show('room',r.quick?'Partida rápida':'Sala de batalha',true)
-  body.innerHTML='<button class="invite" id="copy"><small>'+r.code+'</small>Copiar convite</button><div class="teams"></div><p id="line" class="muted"></p><div class="heroRow"></div><div class="pairs" id="roomActions"></div>'
+  body.innerHTML='<button class="invite" id="copy"><small>'+r.code+'</small>Copiar convite</button><div class="teams"></div><p id="line" class="muted"></p><div class="heroRow"></div>'+selector()+'<div class="pairs" id="roomActions" ></div>'
   el('copy').onclick=async()=>{
    let link=new URL(root);link.searchParams.set('sala',r.code)
    try{await navigator.clipboard.writeText(link.href);el('copy').textContent='Convite copiado · '+r.code}
@@ -229,22 +240,24 @@ function renderRoom(r){
   }
   btn('Trocar de time',()=>actionRoom('switch'),'',el('roomActions'))
   btn('Sair da sala',leave,'',el('roomActions'))
+  bindRoutes(true)
   btn('Começar partida',()=>actionRoom('start'),'btn primary').id='startGame'
-  picks(body.querySelector('.heroRow'),h=>{picksInRoom();run(()=>actionRoom('hero',{hero:h}))})
+  picks(body.querySelector('.heroRow'),h=>{picksInRoom();run(()=>actionRoom('hero',{hero:h,lane:laneIndex()}))})
  }
+ for(const b of body.querySelectorAll('[data-lane]'))b.setAttribute('aria-pressed',String(Number(b.dataset.lane)===laneIndex()))
  body.querySelector('.teams').innerHTML=[0,1].map(team=>{
-  let html='<div class="side '+(team?'red':'')+'">'+(team?'Time vermelho':'Time azul')
-  for(let i=team*3;i<team*3+3;i++){
+  let html='<div class="side '+(team?'red':'')+'">'+(team?'Turma da Noite':'Turma do Dia')
+  for(let i=team*5;i<team*5+5;i++){
    let m=r.members.find(p=>p.slot===i)
-   html+=m?'<div class="member '+(i===r.slot?'me':'')+'">'+icon(m.hero)+'<div>'+m.name+(i===r.slot?' · você':'')+'<small>'+(m.online?champions[m.hero].name:'Reconectando…')+'</small></div></div>':'<div class="member bot">'+icon([0,1,2,3,2,1][i])+'<div>Vaga livre<small>Bot se faltar jogador</small></div></div>'
+   html+=m?'<div class="member '+(i===r.slot?'me':'')+'">'+icon(faceslot(m.hero))+'<div>'+m.name+(i===r.slot?' · você':'')+'<small>'+(m.online?champions[m.hero].name+' · '+routes[m.lane]:'Reconectando…')+'</small></div></div>':'<div class="member bot">'+icon(faceslot([0,1,2,3,5,4,1,0,5,3][i]))+'<div>Vaga livre<small>Bot se faltar jogador</small></div></div>'
   }
   return html+'</div>'
  }).join('')
- const enough=r.members.some(p=>p.slot<3)&&r.members.some(p=>p.slot>=3)
+ const enough=r.members.some(p=>p.slot<5)&&r.members.some(p=>p.slot>=5)
  el('startGame').hidden=!r.host;el('startGame').disabled=!enough
  el('line').textContent=r.start?'Começa em '+Math.ceil(r.start/1000)+' s':!enough?r.quick?'Buscando adversários…':'Convide pelo menos um adversário.':r.host?'Sua sala está pronta. As vagas livres serão preenchidas por bots.':'Aguardando o líder começar.'
 }
-function picksInRoom(){picks(body.querySelector('.heroRow'),h=>{picksInRoom();run(()=>actionRoom('hero',{hero:h}))})}
+function picksInRoom(){picks(body.querySelector('.heroRow'),h=>{picksInRoom();run(()=>actionRoom('hero',{hero:h,lane:laneIndex()}))})}
 function poll(gen){
  clearTimeout(timeout)
  timeout=setTimeout(async()=>{
@@ -339,6 +352,7 @@ export function goHome(){
 export async function initLobby(api){
  handlers=api
  let params=new URLSearchParams(location.search),action=params.get('acao'),code=params.get('sala')||''
+ if(/^[0-3]$/.test(params.get('rota')))lane=Number(params.get('rota'))
  choose(params.has('heroi')?Number(params.get('heroi')):hero)
  for(let i=0;i<44;i++){
   const ember=document.createElement('i')
@@ -349,7 +363,14 @@ export async function initLobby(api){
  el('homePlay').onclick=()=>{el('quick').focus();el('quick').animate([{filter:'brightness(1.65)'},{filter:'none'}],500)}
  el('leaders').onclick=()=>run(ranking)
  el('homeAudio').onclick=api.audio;el('how').onclick=api.guide
- el('practice').onclick=()=>{home.hidden=true;el('arena').hidden=false;api.solo(hero)}
+ el('practice').onclick=()=>{
+  show('train','Academia do Eclipse')
+  body.innerHTML='<div class="duo">'+icon(faceslot(hero))+'<b>'+heroLabel(hero)+'</b></div><p>'+champions[hero].style+'</p>'+selector()+'<p>Avance na sua rota. Aos 2min35 ou na queda de um núcleo, as duas turmas têm 70 s para derrotar o Regente no meio. Acerte-o para romper o selo.</p>'
+  bindRoutes(false)
+  for(const side of [0,1])btn(side?'Noite · Começar com equipamento':'Dia · Ganhar mais ouro por tropa',()=>{
+   close();home.hidden=true;el('arena').hidden=false;api.solo(hero,laneIndex(),side)
+  },side?'btn blood':'btn primary')
+ }
  el('quick').onclick=()=>run(()=>connect('quick'))
  el('createRoom').onclick=()=>run(()=>connect('create'))
  el('joinRoom').onclick=()=>enter()
@@ -366,4 +387,44 @@ export async function initLobby(api){
  else if(action==='ranking')run(ranking)
  else if(['quick','create'].includes(action))run(()=>connect(action))
  if(params.size)history.replaceState(null,'',root.pathname)
+}
+
+export function aftermath(panel,exit){
+ const code=sessionCode
+ const box=document.createElement('form')
+ box.className='after'
+ box.innerHTML='<b>Chat das duas turmas · 10 min</b><div role="log"></div><div class="chatRow"><input aria-label="Mensagem" placeholder="Combinar revanche…" maxlength="140" autocomplete="off"><button type="submit" class="btn">Enviar</button></div><small></small>'
+ panel.append(box)
+ const log=box.querySelector('[role=log]'),field=box.querySelector('input'),err=box.querySelector('small')
+ let timer,busy=false,prev=''
+ async function update(line){
+  clearTimeout(timer)
+  if(!box.isConnected||home.hidden===false||code!==sessionCode||busy)return
+  busy=true
+  try{
+   const {lines}=await call('chat',{code,line})
+   if(line)field.value=''
+   if(prev!==JSON.stringify(lines)){
+    prev=JSON.stringify(lines);log.replaceChildren()
+    for(const {name,line} of lines){
+     const item=document.createElement('div');item.textContent=name+'  ·  '+line;log.append(item)
+    }
+    log.scrollTop=log.scrollHeight
+   }
+   err.textContent=''
+  }catch(e){err.textContent=e.message;if(e.status===410||e.status===403){field.disabled=true;return}}
+  finally{busy=false}
+  timer=setTimeout(()=>update(),2800)
+ }
+ box.onsubmit=e=>{e.preventDefault();if(field.value.trim())update(field.value.trim())}
+ const duel=btn('Criar sala de revanche',()=>{},'btn primary',panel)
+ duel.onclick=async()=>{
+  duel.disabled=true
+  try{const r=await call('create',{hero,lane:laneIndex()})
+   clearTimeout(timer)
+   await call('chat',{code,line:'Revanche na sala '+r.code}).catch(()=>{})
+   exit();room=r;sessionStorage.setItem(stored,r.code);renderRoom(r);poll(generation)
+  }catch(e){duel.disabled=false;err.textContent=e.message}
+ }
+ update()
 }

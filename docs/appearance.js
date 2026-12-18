@@ -1,4 +1,4 @@
-import {setGround} from './view.js?v=2.1.1'
+import {setGround} from './view.js?v=3.0.0'
 const slots={astra:0,q:4,w:5,e:6,r:7,arena:-1}
 const applied=new Map()
 function refresh(){

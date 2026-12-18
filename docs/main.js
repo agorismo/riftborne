@@ -1,7 +1,7 @@
-import {appearance} from './appearance.js?v=2.1.1'
-import {initLobby,send,goHome} from './lobby.js?v=2.1.1'
-import {Battle,champions,kits,spells,shop,clamp,dist} from './arena.js?v=2.1.1'
-import {Display,ready} from './view.js?v=2.1.1'
+import {appearance} from './appearance.js?v=3.0.0'
+import {initLobby,send,goHome,aftermath} from './lobby.js?v=3.0.0'
+import {visibleTo,multiplayer,faceslot,routes,night,eclipseTime,Battle,champions,kits,spells,shop,clamp,dist} from './arena.js?v=3.0.0'
+import {Display,ready} from './view.js?v=3.0.0'
 const $=id=>document.getElementById(id),time=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>('0'+n).slice(-2)).join(':')
 const keys=['Q','W','E','R','B','F'],pressed=new Set(),modal=$('modal'),panel=$('content')
 let g=new Battle(),v=new Display($('game'),$('map')),started=false,menu='',stamp=0,acc=0,noticeUntil=0,aim=null,held=null,pad=null
@@ -12,20 +12,21 @@ function setHero(){
  for(let [i,button] of [...$('spells').children].entries()){
   button.setAttribute('aria-label',keys[i]+' · '+kits[h][i][0])
  }
- $('portrait').firstElementChild.className='art a'+h
+ $('portrait').firstElementChild.className='art a'+faceslot(h)
  $('champName').textContent=champions[h].name
  $('pauseBtn').setAttribute('aria-label',online?'Menu da partida':'Pausar')
  $('pauseBtn').title=online?'Menu da partida':'Pausar (Esc)'
 }
-function launchSolo(h){
- online=false;restart(h);resize();setHero();unlock()
+let soloLane=2,soloSide=0
+function launchSolo(h,lane,side){
+ soloLane=lane;soloSide=side;online=false;restart(h);resize();setHero();unlock()
 }
 function exitMatch(){
  resetPad();online=false;started=false;menu='';modal.hidden=true;freeze=0;behind=0;goHome();$('notice').style.opacity=0
 }
 function syncMatch(board,first,fx,wait){
  if(first){
-  online=true;started=true;menu='';modal.hidden=true;v.focus=board.player.x*.41;v.centerZ=0;v.fx=[];acc=0
+  online=true;started=true;menu='';modal.hidden=true;v.focus=board.player.x;v.centerZ=board.player.z;v.fx=[];acc=0
   $('hint').hidden=true;noticeUntil=0;lastNetworkMotion={x:0,z:0}
  }else{
   networkPeriod=.52*networkPeriod+.48*behind
@@ -38,7 +39,7 @@ function syncMatch(board,first,fx,wait){
   board.mv=g.mv
  }
  g=board;behind=0;freeze=performance.now()+wait
- if(first){setHero();resize();unlock();chord([392,587,784]);message('Time '+(g.player.team?'vermelho · avance para a esquerda':'azul · avance para a direita'))}
+ if(first){setHero();resize();unlock();chord([392,587,784]);message((g.player.team?'Turma da Noite':'Turma do Dia')+' · '+routes[g.player.lane])}
  g.events=fx.filter(e=>e.type!=='end')
  if(g.end>=0)g.events.push({type:'end',team:g.end})
  events()
@@ -77,7 +78,7 @@ function play(e){
  if(e.type==='level')chord([440,659,880])
  if(e.type==='impact'&&ctx.currentTime-prevSound>.115){prevSound=ctx.currentTime;tone(190,59,.084,.13,'triangle')}
  if(e.type==='blast'||e.type==='death'&&e.big){tone(133,35,.56,e.big?.57:.24,'triangle');tone(85,40,.66,.22)}
- if(e.type==='end')chord(g.end!==g.player.team?[392,330,277,196]:[392,493,587,784,988])
+ if(e.type==='end')chord(g.end!==2&&g.end!==g.player.team?[392,330,277,196]:[392,493,587,784,988])
 }
 function message(text,enemy=false){
  $('notice').textContent=text;$('notice').style.color=enemy?'#ffb1af':'#fff0bd'
@@ -85,6 +86,7 @@ function message(text,enemy=false){
 }
 function events(){
  for(let e of g.events){
+  if(e.only&&e.only!==g.player.id)continue
   if(e.type==='text')message(e.text,e.team)
   else if(e.type==='end')open('end')
   else v.spawn(e)
@@ -95,6 +97,14 @@ function events(){
 function paint(id,value){let el=$(id);if(el.textContent!==String(value))el.textContent=value}
 function hud(){
  let p=g.player,skills=kits[p.skin]
+ const boss=g.truce&&g.units.find(u=>u.epic)
+ const thirst=!p.team&&p.skin===2&&!g.truce
+ const buff=p.feast>g.t?' · Cura '+Math.ceil(p.feast-g.t)+'s':''
+ paint('phase',boss?'Trégua · '+Math.ceil(100*boss.hp/boss.max)+'%':(night(g)?'☾ Noite':'☀ Dia')+' · '+(p.awakened?'Despertou':p.team?'Vampiros':'Humanos'))
+ paint('objectiveText',boss?(boss.open?'Regente · ':'Acerte o Regente no meio · ')+time(Math.max(0,g.deadline-g.t)):(thirst?(p.rage>g.t?'FÚRIA':'Sede '+Math.floor(p.thirst||0)+'%'):routes[p.lane]+' · '+p.cs)+' · Chefe '+time(Math.max(0,eclipseTime-g.t))+buff)
+ $('objective').classList.toggle('danger',!!boss||thirst&&p.thirst>=70)
+ paint('wardCD',g.t<p.wardAt?Math.ceil(p.wardAt-g.t):'D')
+ $('ward').disabled=g.t<p.wardAt||g.truce||!p.hp
  paint('hp',Math.ceil(p.hp)+' / '+p.max);paint('mp',Math.floor(p.mana)+' / '+p.maxMana)
  paint('level',p.level);paint('gold',Math.floor(g.gold));paint('clock',time(g.t));paint('ally',g.score[0]);paint('enemy',g.score[1])
  paint('stock',g.bought[3]);paint('kda',p.k+' / '+p.d+' / '+p.a)
@@ -104,6 +114,7 @@ function hud(){
  if(frameTime>noticeUntil)$('notice').style.opacity=0
  for(let i=0;i<6;i++){
   let b=$('cool'+i),time=i===4?g.recall:g.cd[i],low=p.mana<skills[i][3]||i===5&&!g.bought[3]
+  if(i===3&&p.level<5){b.style.background='#050710bf';paint('cool'+i,'Nv. 5');continue}
   let percent=Math.ceil(100*time/(i===4?3:skills[i][2]))
   b.style.background=time?'conic-gradient(#06131be0 '+percent+'%,#070e1380 0)':low||p.hp<=0?'#051624a8':'transparent'
   paint('cool'+i,time?(time<1?time.toFixed(1):Math.ceil(time)):'')
@@ -112,7 +123,7 @@ function hud(){
 function begin(){
  unlock()
  if(menu||g.end>=0)return false
- if(!started){started=true;$('hint').hidden=true;message('Destrua a torre e o núcleo vermelho');chord([392,587,784])}
+ if(!started){started=true;$('hint').hidden=true;message((g.player.team?'Turma da Noite':'Turma do Dia')+' · '+routes[g.player.lane]);chord([392,587,784])}
  return g.player.hp>0
 }
 function resetPad(){
@@ -124,7 +135,7 @@ function close(){
  $('game').focus({preventScroll:true})
 }
 function restart(hero=g.player.skin||0){
- g=new Battle();g.select(0,hero);g.varyBots();setHero();started=false;v.focus=0;v.centerZ=0;v.fx=[];v.hover=null;noticeUntil=-1;acc=0;menu=''
+ g=multiplayer([{slot:soloSide*5,hero,lane:soloLane}]);setHero();started=false;v.focus=g.player.x;v.centerZ=g.player.z;v.fx=[];v.hover=null;noticeUntil=-1;acc=0;menu=''
  $('hint').hidden=false;close();hud();v.draw(g,0)
 }
 function addButton(text,action,primary=false){
@@ -147,19 +158,26 @@ function store(){
  addButton('Voltar à arena',close,true)
 }
 function score(){
- panel.innerHTML='<p class="balance">Azul '+g.score[0]+' × '+g.score[1]+' Vermelho · '+time(g.t)+'</p><small>Herói · Nível &nbsp; / &nbsp; Abates · Mortes · Assistências</small>'
+ const panel=$('results')
+ panel.innerHTML='<p class="balance">Dia '+g.score[0]+' × '+g.score[1]+' Noite · '+time(g.t)+'</p><small>Herói · Nível &nbsp; / &nbsp; Abates · Mortes · Assistências</small>'
  g.heroes.forEach(u=>{
-  panel.insertAdjacentHTML('beforeend','<div class="result"><div class="art a'+(u.skin??[0,1,2,3,2,1][u.appearance??u.kind])+'"></div><strong style="color:'+(u.team?'#ff96a4':'#8bdfff')+'">'+u.name+' · '+u.level+'</strong><span>'+u.k+' / '+u.d+' / '+u.a+'</span></div>')
+  panel.insertAdjacentHTML('beforeend','<div class="result"><div class="art a'+faceslot(u.skin??u.kind)+'"></div><strong style="color:'+(u.team?'#ff96a4':'#8bdfff')+'">'+u.name+' · '+u.level+'</strong><span>'+u.k+' / '+u.d+' / '+u.a+'</span></div>')
  })
 }
 function open(id){
- if(menu==='end'&&id!=='end')return
+ if(menu==='end')return
  menu=id;resetPad();modal.hidden=false;$('close').hidden=id==='end'
  $('tip').style.display='none';panel.innerHTML=''
- $('caption').textContent=({appearance:'Aparência',pause:online?'Partida em andamento':'Partida pausada',guide:'Como jogar',store:'Loja de itens',score:'Placar',end:g.end!==g.player.team?'Derrota':'Vitória',reset:'Reiniciar a partida?'})[id]
+ $('caption').textContent=({appearance:'Aparência',pause:online?'Partida em andamento':'Partida pausada',guide:'Como jogar',store:'Loja de itens',score:'Placar',end:g.end!==2&&g.end!==g.player.team?'Derrota':'Vitória',reset:'Reiniciar a partida?'})[id]
  if(id==='store')store()
  if(id==='appearance')appearance(panel,addButton,()=>open('pause'),()=>v.draw(g,0))
  if(id==='score'||id==='end'){
+  if(id==='end'){
+   panel.innerHTML=g.end===2?'<p>O Regente caiu. A Turma da Noite parte para o exílio. A academia está salva até o próximo eclipse.</p>':'<p>O Regente consumiu a academia. Na próxima trégua, siga até o meio e saia dos círculos de fogo.</p>'
+   panel.insertAdjacentHTML('beforeend','<p>Dano ao Regente · '+Math.floor(g.player.contribution||0)+'</p>')
+   if(online)aftermath(panel,exitMatch)
+  }
+  const stats=document.createElement('div');stats.id='results';panel.append(stats)
   score()
   if(id==='end'){
    if(!online)addButton('Jogar novamente',()=>restart(),true)
@@ -167,7 +185,7 @@ function open(id){
   }else addButton('Continuar',close,true)
  }
  if(id==='pause'){
-  if(online)panel.innerHTML='<p>A partida continua enquanto o menu está aberto. Você está no time <b>'+(g.player.team?'vermelho':'azul')+'</b>.</p>'
+  if(online)panel.innerHTML='<p>A partida continua enquanto o menu está aberto. Você está na Turma <b>'+(g.player.team?'da Noite':'do Dia')+'</b>.</p>'
   addButton('Continuar',close,true)
   addButton('Como jogar',()=>open('guide'));addButton('Placar',()=>open('score'))
   addButton('Aparência',()=>open('appearance'))
@@ -185,9 +203,9 @@ function open(id){
  }
  if(id==='reset'){panel.innerHTML='<p>O placar, os itens e o nível serão zerados.</p>';addButton('Reiniciar',()=>restart(),true);addButton('Cancelar',()=>open('pause'))}
  if(id==='guide'){
-  panel.innerHTML='<p>Avance com sua equipe e suas tropas. Derrube a torre adversária para liberar o núcleo inimigo. Destrua o núcleo para vencer.</p>'+
+  panel.innerHTML='<p>Academia do Eclipse · 5v5. O Dia ganha mais ouro por golpe final. A Noite começa equipada e rouba vida no escuro. À luz do dia, procure arbustos ou torres aliadas.</p><p>Derrube as duas torres de uma rota para expor o núcleo. Aos 2min35 ou na queda de um núcleo começa a trégua. As duas turmas têm 70 s para derrotar o Regente no meio. Cada torre caída tira 950 de vida do chefe. Um jogador precisa acertá-lo para romper o selo que protege os 20% finais.</p>'+
    '<p>'+(v.mobile?'Arraste o controle à esquerda para andar. Toque em um alvo ou use o botão de ataque. Toque nas magias para usar a mira automática ou arraste as magias de ataque para mirar.':'Clique no chão ou use as setas para mover. Clique em um inimigo para persegui-lo. Espaço seleciona um alvo próximo. Use Q, E e R na direção do cursor ou clique nos ícones para usar a mira automática.')+'</p>'+
-   '<p>Seus golpes básicos são automáticos. Fique atrás das tropas para evitar os disparos da torre. Ganhe ouro e experiência nas lutas e compre itens na loja. Após 3 minutos, cada abate de tropa ou herói também danifica uma estrutura da equipe derrotada.</p>'
+   '<p>Ataques básicos automáticos. R libera no nível 5. D coloca uma sentinela por 42 s. Clique no minimapa para andar. Cace Exilados de nível E para ganhar ouro e roubar vida por 33 s.</p><p>A primeira Astra do Dia troca de turma aos 90 s ou antes com o R de Vesper da Noite após 65 s. Nix do Dia perde o controle com 100% de sede. Use F, a cura de Astra ou volte à base.</p>'
   (kits[$('home').hidden?g.player.skin:Number(localStorage.getItem('rb:hero'))]||spells).forEach(([n,d,s,c],i)=>panel.insertAdjacentHTML('beforeend','<div class="line">'+(i===4?'<svg style="width:49px;color:#98e6ff"><use href="#recall"/></svg>':'<span class="art a'+(i===5?11:i+4)+'"></span>')+'<div><b>'+keys[i]+' · '+n+'</b><small>'+d+(s?' '+s+' s de recarga.':'')+(c?' '+c+' de mana.':'')+'</small></div></div>'))
   addButton($('home').hidden?'Voltar à arena':'Voltar ao menu',close,true)
  }
@@ -223,7 +241,7 @@ for(let i=0;i<6;i++){
   if(held?.id!==e.pointerId||![0,2,3].includes(i))return
   let x=e.clientX-held.x,y=e.clientY-held.y,l=Math.hypot(x,y)
   if(l<9){v.aim=null;return}
-  let dir=v.direction(x/l,y/l),reach=i===2?(g.player.skin===2?5:3.85):i===3?clamp(l/10,1,[8.4,7.4,8.4,5.8][g.player.skin]):[9.76,5.59,9.69,3.1][g.player.skin]
+  let dir=v.direction(x/l,y/l),reach=i===2?(g.player.skin===2?5:3.85):i===3?clamp(l/10,1,[8.4,7.4,8.4,5.8,7.6,8.4][g.player.skin]):[9.76,5.59,9.69,3.1,9.76,9.76][g.player.skin]
   v.aim={x:g.player.x+dir.x*reach,z:g.player.z+dir.z*reach,i}
  }
  b.onpointerup=e=>{if(held?.id===e.pointerId){cast(i,v.aim);held=null;v.aim=null}}
@@ -234,9 +252,9 @@ for(let i=0;i<6;i++){
 function nearest(x,y){
  let best=null,score=Infinity
  for(let u of g.units){
-  if(u.team===g.player.team||u.hp<=0)continue
-  let [X,Y]=v.world(u.x,u.z,u.base?1.9:u.hero?1:.5),k=Math.hypot(x-X,(y-Y)*(u.base?.67:.89))
-  if(k<Math.max(19,v.s*(u.base?1.39:u.hero?.93:.57))&&k<score){score=k;best=u}
+  if(!g.valid(g.player,u)||!visibleTo(g,u,g.player.team))continue
+  let [X,Y]=v.world(u.x,u.z,u.base?1.9:u.epic?2:u.hero||u.neutral?1:.5),k=Math.hypot(x-X,(y-Y)*(u.base?.67:.89))
+  if(k<Math.max(19,v.s*(u.base?1.39:u.epic?2:u.hero||u.neutral?.93:.57))&&k<score){score=k;best=u}
  }
  return best
 }
@@ -262,8 +280,14 @@ $('game').onpointerdown=e=>{
 $('mapBox').onclick=e=>{
  if(!begin())return
  let r=$('map').getBoundingClientRect(),x=((e.clientX-r.left)/r.width-.5)*200,y=((e.clientY-r.top)/r.height-.5)*200
- moveTo((x*.742-y*.67)/5.13,(x*.67+y*.742)/5.13)
+ moveTo((x-y)*Math.SQRT1_2/3.28,(x+y)*Math.SQRT1_2/3.28)
 }
+function placeWard(pos){
+ if(!begin()||g.truce||online&&performance.now()<freeze)return
+ const pt=pos||g.player
+ if(g.ward(pt)){if(online)send(['ward',pt.x,pt.z]);message('Sentinela ativa por 42 s')}
+}
+$('ward').onclick=()=>placeWard()
 function stick(e){
  if(e.pointerId!==pad)return
  let r=$('pad').getBoundingClientRect(),x=e.clientX-r.left-r.width*.5,y=e.clientY-r.top-r.height*.5,l=Math.hypot(x,y)||1,m=Math.min(l,r.width*.297)
@@ -280,7 +304,7 @@ function motion(){
 }
 window.addEventListener('keydown',e=>{
  if(!$('home').hidden){if(menu&&e.key==='Escape')close();return}
- if(e.metaKey||e.ctrlKey||e.altKey)return
+ if(e.target.tagName==='INPUT'||e.metaKey||e.ctrlKey||e.altKey)return
  let k=e.key.toUpperCase()
  if(k==='ESCAPE'||k==='P'||k==='TAB'&&!menu){
   e.preventDefault();if(e.repeat)return
@@ -289,6 +313,7 @@ window.addEventListener('keydown',e=>{
  }
  if(menu)return
  if(e.key.startsWith('Arrow')){e.preventDefault();if(begin()){pressed.add(e.key);motion()}return}
+ if(k==='D'&&!e.repeat){placeWard(aim);return}
  if(k===' '){e.preventDefault();if(!e.repeat)attack();return}
  let i=keys.indexOf(k)
  if(!e.repeat&&i>=0&&begin()){
@@ -304,11 +329,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&started&&!
 function resize(){
  v.resize();resetPad()
  $('hint').innerHTML=v.mobile?'Toque para jogar':'<svg><use href="#mouse"/></svg><span>Clique para mover e atacar</span>'
- if(menu)v.draw(g,0)
+ if(menu&&$('home').hidden)v.draw(g,0)
 }
 window.addEventListener('resize',resize)
 function frame(now){
- let dt=Math.max(0,Math.min(.1,(now-stamp)*.001))
+ let dt=Math.max(0,Math.min(.25,(now-stamp)*.001))
  stamp=now
  if($('home').hidden&&(!menu||online)){
   frameTime+=dt

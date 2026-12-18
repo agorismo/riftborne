@@ -24,7 +24,7 @@ function section(y,j){
  const h=c[0]-b[0],t=sat((y-b[0])/h),s=1-t
  return b[j]*s*s*(1+2*t)+c[j]*t*t*(3-2*t)+h*s*t*(s*(c[j]-a[j])/(c[0]-a[0])-t*(d[j]-b[j])/(d[0]-b[0]))
 }
-export function face(head,kind,close,{group,part,gem,rod,ball,light,gold,magic}){
+export function face(head,kind,close,{group,part,gem,rod,ball,light,gold,magic,vampire}){
  const [skin,blush,brow,topLip,lip,iris,flare,lid,jaw,nose,slope,smile]=traits[kind]
  let wide=kind===1||kind===5,mystic=kind===2||kind===4,woman=kind===0||mystic
  head.userData.skin=skin
@@ -91,7 +91,7 @@ export function face(head,kind,close,{group,part,gem,rod,ball,light,gold,magic})
    let color=mix(0xfffffc,0x846e90,.18+.6*v**4+.35*(1-h))
    if(d<1){
     const fleck=.12*Math.sin(29*Math.atan2(dy,dx)+4*d)
-    color=mix(iris,flare,.42-4.7*dy+fleck)
+    color=mix(vampire?0x99051d:iris,vampire?0xff6251:flare,.42-4.7*dy+fleck)
     color=mix(color,dark,Math.max(sat((d-.79)*6),sat((.54-d)*14)))
     if(Math.hypot(dx+s*.041,dy-.049)<.029||Math.hypot(dx-s*.044,dy+.049)<.011)color=0xffffff
    }
@@ -142,6 +142,12 @@ export function face(head,kind,close,{group,part,gem,rod,ball,light,gold,magic})
    let col=k===0?mix(lip,0xffc6bd,.4*G(t,.47)*G(v-.52,.16)):k===1?topLip:0x471226
    return [x,y,z(x,y)+.017+h*(k===2?.047:.027+.029*Math.sin(Math.PI*v)),col]
   },false,base,false)
+ }
+ if(vampire){
+  for(const s of [-1,1]){
+   const x=s*(wide?.192:.164),y=-.577+smile*.31+(kind===3?s*.018:0)
+   rod(base,0x1ffefd9,[x,y+.014,z(x,y)+.063],[x*.914,y-.105,z(x,y-.088)+.088],.038,.002,9)
+  }
  }
  if(kind===3){
   for(let j of [-1,1])rod(base,0x1ffba74,[.542+j*.052,-.116,z(.54,-.116)],[.514+j*.036,-.172,z(.52,-.172)+.018],.013,.006)

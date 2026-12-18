@@ -1,6 +1,6 @@
 // Three.js scene graph and a small orthographic software renderer.
 // The camera pitch is fixed. Reuse the depth-tested poses across identical units.
-import {face} from './faces.js?v=2.1.1'
+import {face} from './faces.js?v=3.0.0'
 import * as T from './vendor/three.module.min.js'
 export const pitch=.79, lift=Math.sqrt(1-pitch*pitch)
 const camera=new T.OrthographicCamera(-1,1,1,-1,.1,40)
@@ -89,10 +89,33 @@ function crystal(team){
  return g
 }
 function actor(kind,team,close){
+ const regent=kind===11
+ if(regent)kind=5
  let root=new T.Group(),g=group(root),m=kind>=6,heavy=kind===1||kind===5,witch=kind===2||kind===4,fire=kind===3,me=kind===0
  let {cloth,shade,bright,gem:magic,glow}=palette(team)
  if(witch){shade=team?0x500a42:0x281368;cloth=team?0xba1862:0x7125c8;bright=team?0xff427b:0xbb5dff;magic=bright|0x2000000}
- let armor=heavy?gold:fire?dark:me?0x1effbff:steel,accent=fire?0x1ff6623:gold
+ if(kind===4){cloth=0x780d30;bright=0xff3252;shade=0x290a28;magic=0x2ff224b}
+ if(kind===5){cloth=0x0f615e;bright=0x43edbf;shade=0x122e3b;magic=0x233ffcd}
+ let armor=kind===5?steel:heavy?gold:fire?dark:me?0x1effbff:steel,accent=fire?0x1ff6623:gold
+ if(regent){
+  armor=0x13d3146;accent=0x1ffbf62;cloth=0x780922;magic=0x2ff1a33
+  for(const d of [-1,1]){
+   const wing=group(g,0,1.29,-.40)
+   const vertex=(u,v)=>[d*(.24+u*1.55),.16+1.22*Math.sin(u*1.92)-v*(1.12-.35*u+.24*Math.cos(u*5*Math.PI)),u*.67-.39*v]
+   const points=[]
+   for(let i=0;i<20;i++){
+    const a=i/20,b=(i+1)/20
+    points.push(...vertex(a,0),...vertex(b,0),...vertex(b,1),...vertex(a,0),...vertex(b,1),...vertex(a,1))
+    rod(wing,0x1bc834b,vertex(a,0),vertex(b,0),.044,.045)
+    if(i%4===0)rod(wing,0x153273a,vertex(a,0),vertex(a,1),.06,.012)
+   }
+   let shape=new T.BufferGeometry()
+   const back=[]
+   for(let i=points.length-3;i>=0;i-=3)back.push(points[i],points[i+1],points[i+2])
+   shape.setAttribute('position',new T.Float32BufferAttribute([...points,...back],3))
+   part(wing,shape,0x9e0e30,0,0,0,1,1,1)
+  }
+ }
  let legs=[],arms=[]
  if(m){
   cyl(g,shade,0,.38,0,.38,.22,.39)
@@ -163,7 +186,18 @@ function actor(kind,team,close){
   gem(g,magic,0,.99,.372,.077,.077,.032)
   let head=group(g,0,1.922,.035)
   root.userData.head=head
-  face(head,kind,close,{group,part,gem,rod,ball,light,gold,magic})
+  face(head,kind,close,{group,part,gem,rod,ball,light,gold,magic,vampire:team===1})
+  if(team===1){
+   for(let i of [-1,1]){
+    rod(g,0x411124,[i*.18,1.41,-.19],[i*.66,2.18,-.43],.285,.007)
+    rod(g,0x1c2846a,[i*.48,1.46,-.02],[i*.66,2.18,-.43],.058,.006)
+    for(let j=0;j<3;j++){
+     const x=.19+j*.108,y=2.33-j*.046
+     rod(g,0x12b1a37,[i*x,y-.11,.21],[i*(x+.104),y+.32-j*.044,-.054],.083,.004)
+     gem(g,0x2ec144c,i*x,y,.241,.045,.077,.037)
+    }
+   }
+  }
   cyl(g,head.userData.skin,0,1.57,.007,.178,.14,.244)
   if(close){
    for(let i of [1,-1]){
@@ -376,12 +410,16 @@ const portraits=new Map()
 export function renderModel(kind,team,angle=0,stride=0,swing=0,preview=false,blink=false){
  const close=preview==='face',frames=preview?portraits:cache
  const small=kind===6||kind===7,building=kind===8||kind===9,stone=kind===10
- let steps=close?180:preview?100:building?1:small?12:24
+ let steps=close?180:preview?100:building?1:stone?12:small?8:16
  let a=((Math.round(angle*steps/(Math.PI*2))%steps)+steps)%steps
  let walk=Math.round(stride*(small?1:2)),strike=Math.round(Math.sin(swing/.32*Math.PI)*(small?1:3))
  if(strike)walk=0
  let key=[kind,team,a,walk,strike,preview,blink].join('.')
- if(frames.has(key))return frames.get(key)
+ if(frames.has(key)){
+  const stored=frames.get(key)
+  frames.delete(key);frames.set(key,stored)
+  return stored
+ }
  let id=kind+'-'+team+'-'+close
  if(!models.has(id))models.set(id,building?fortress(team,kind===9):stone?crystal(team):actor(kind,team,close))
  let root=models.get(id);root.rotation.y=a*Math.PI*2/steps
@@ -398,8 +436,8 @@ export function renderModel(kind,team,angle=0,stride=0,swing=0,preview=false,bli
   }
   if(cape)cape.rotation.x=Math.abs(phase)*.19+hit*.24
  }
- let res=close?paint(root,1.36,624,2.574,faceCamera):preview?paint(root,4.25,536,3.02,portraitCamera):building?paint(root,4.9,428,3.15):stone?paint(root,2.4,162,1.2):small?paint(root,2.25,130,1.52):paint(root,4.25,kind===0?344:286,2.8)
- if(frames.size>=(preview?23:125))frames.delete(frames.keys().next().value)
+ let res=close?paint(root,1.36,624,2.574,faceCamera):preview?paint(root,4.25,536,3.02,portraitCamera):building?paint(root,4.9,320,3.15):stone?paint(root,2.4,116,1.2):small?paint(root,2.25,104,1.52):paint(root,4.25,kind===11?310:220,2.8)
+ if(frames.size>=(preview?18:174))frames.delete(frames.keys().next().value)
  frames.set(key,res)
  return res
 }
